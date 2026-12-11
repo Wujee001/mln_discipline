@@ -6,7 +6,7 @@
 
 文件                     | 函数                      | 用处                           | 调用者                          | 被调用             | 入参                       | 返回                       | 状态
 packages/discipline.js   | lock_app                  | 锁住一个 App                   | AI 工具调用                     | rules.*, shell.*, state.*  | {app, seconds, message}    | {ok, pkg, covered, adopted, until, code} | 已实现
-packages/discipline.js   | unlock_app                | 解开一个 App 的锁              | AI 工具调用 / 面板              | matchLocked, shell.enablePackage, state.removeLock | {app, message}  | {ok, pkg, code, message}    | 已实现
+packages/discipline.js   | unlock_app                | 解开一个 App 的锁              | AI 工具调用 / 面板              | matchLocked, shell.unsuspendPackage, state.removeLock | {app, message}  | {ok, pkg, code, message}    | 已实现
 packages/discipline.js   | matchLocked               | 在锁记录里认包（精确/模糊/歧义） | unlock_app                      | 无                         | {locks, keyword}           | {lock, ambiguous}          | 已实现
 packages/discipline.js   | list_locks                | 列出所有锁 + 最近 3 条违约    | AI 工具调用 / 面板              | state.readState            | 无                         | {ok, count, locks[], recent_breaches[]} | 已实现
 packages/discipline.js   | guard                     | 巡检：解到期锁、发现被绕过     | main.onApplicationForeground / 工作流 / AI 工具调用 | state.*, shell.* | 无               | {ok, skipped, unlocked[], breached[], dropped[], fixed[]} | 已实现
@@ -16,6 +16,7 @@ packages/discipline.js   | post_notice               | 发通知文案          
 packages/discipline.js   | configDir                 | 取插件配置目录                 | lock_app 等                     | ToolPkg.getConfigDir       | 无                         | string                     | 已实现
 packages/discipline.js   | logEvent                  | 安全写日志，logger 没就静默    | 各工具函数                      | logger.*                   | {level, message}           | void                       | 已实现
 packages/discipline.js   | text                      | 入参归一化                     | 各工具函数                      | 无                         | {value}                    | string                     | 已实现
+packages/discipline.js   | clipNotice               | 弹窗正文截到 200 字            | lock_app                        | 无                         | {value}                    | string                     | 已实现
 packages/logger.js       | createLogger              | 造 logger 实例                 | discipline.js / 其他模块        | format, appendLine         | {dir, path, level}         | logger 对象                | 已实现
 packages/logger.js       | format                    | 格式化一行日志                 | createLogger                    | nowText                    | {level, message}           | string                     | 已实现
 packages/logger.js       | nowText                   | 取设备时区时间戳               | format                          | Java 桥 TimeZone           | 无                         | string                     | 已实现
@@ -32,9 +33,10 @@ packages/state.js        | patchLock                 | 改锁记录字段（状�
 packages/state.js        | removeLock                | 移除锁记录                     | lock_app 回滚 / unlock_app / guard | readState, writeState   | {dir, pkg}                 | Promise<state>             | 已实现
 packages/state.js        | addBreach                 | 追加违约记录，只留 50 条       | guard                           | readState, writeState      | {dir, entry}               | Promise<state>             | 已实现
 packages/shell.js        | run                       | 执行任意命令                   | 本模块内其他函数                | Tools.System.shell         | {command}                  | {ok,output,exitCode,error} | 已实现
-packages/shell.js        | disablePackage            | pm disable-user 硬锁           | lock_app                        | run                        | {pkg}                      | {ok, output, error}        | 已实现
-packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}        | 已实现
-packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | Promise<boolean>           | 已实现
+packages/shell.js        | quoteForShell              | 文本包成 sh 单引号字面量        | suspendPackage                  | 无                         | {value}                    | string                     | 已实现
+packages/shell.js        | suspendPackage            | pm suspend 挂起 + 自定义正文    | lock_app                        | run, quoteForShell         | {pkg, message}             | {ok, output, error}        | 已实现
+packages/shell.js        | unsuspendPackage          | pm unsuspend 解锁              | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}        | 已实现
+packages/shell.js        | getSuspendState           | 查单包在 user 0 是否已挂起      | lock_app / guard                | run                        | {pkg}                      | {ok, suspended, error}     | 已实现
 packages/shell.js        | listInstalledApps         | 列已安装第三方应用并补显示名   | 面板 / resolve_package          | run, labelOf, Java 桥      | 无                         | Promise<{pkg, label}[]>    | 已实现
 packages/shell.js        | clearAppCache             | 丢弃已装应用缓存               | 面板（装/卸后刷新）             | 无                         | 无                         | void                       | 已实现
 packages/shell.js        | labelOf                   | 取应用显示名                   | listInstalledApps               | Java 桥 PackageManager     | {pkg}                      | string                     | 已实现
@@ -53,5 +55,5 @@ ui/lock_panel/index.ui.js| Screen                    | 渲染面板：锁/名单
 ui/lock_panel/index.ui.js| remainText                | 剩余秒数格式化                 | Screen                          | 无                         | {seconds, indefinite}      | string                     | 已实现
 ui/lock_panel/index.ui.js| colorOf                   | 取主题色，缺省回退             | Screen                          | 无                         | {colors, name}             | 颜色值                     | 已实现
 
-统计：41 个函数，全部实现（有待真机验证）
+统计：49 个函数，全部实现（有待真机验证）
 待定清单：无

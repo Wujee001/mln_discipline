@@ -26,8 +26,8 @@ const LOG_LINES = 50;
 
 /** 状态对应的中文标签。 */
 const STATE_LABEL = {
-  locked: '已锁',
-  pending: '待锁',
+  locked: '已暂停',
+  pending: '待暂停',
   expired: '已到期'
 };
 

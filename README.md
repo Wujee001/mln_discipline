@@ -8,7 +8,7 @@
 
 Operit AI 的 ToolPkg 插件：让 AI 自己决定锁哪个 App、锁多久、解锁文案写什么。
 
-锁是硬的——走 `pm disable-user --user 0 <pkg>`，App 图标变灰、点开显示「已停用」。
+锁是硬的——走 `pm suspend --dialogMessage '<文案>' --user 0 <pkg>`。图标留着，只是下半截蒙了层白雾；点开就被系统挡在「不能打开应用」，正文是 AI 现写的那句话。
 
 ## 它解决什么
 

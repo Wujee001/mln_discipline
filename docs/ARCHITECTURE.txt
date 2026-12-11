@@ -95,12 +95,12 @@ mln_discipline/
 [数据流]
 AI 调 lock_app(app, minutes, message)
   → rules.resolvePackage 定包名 → rules.isHardDenied / isLockable 准入
-  → shell.disablePackage 硬锁 → state.addLock 落盘
+  → shell.suspendPackage 挂起并塞入自定义正文 → state.addLock 落盘
   → discipline.post_notice 发文案
 巡检（三源：前台钩子 / 工作流定时 / 工具调用时惰性）
-  → state.listActiveLocks → 到期且已授权 → shell.enablePackage → state.removeLock → 通知
+  → state.listActiveLocks → 逐包 shell.getSuspendState → 到期且已授权 → shell.unsuspendPackage → state.removeLock → 通知
 面板手动解
-  → shell.enablePackage → state.removeLock
+  → shell.unsuspendPackage → state.removeLock
 
 [依赖]
 宿主能力：Tools.System.shell / sendNotification / listApps
@@ -119,7 +119,7 @@ AI 调 lock_app(app, minutes, message)
 不内置解锁条件的语义判断（文案是 AI 写的，条件也由 AI 判断）
 
 [验收]
-1. lock_app 锁微信，图标变灰、点开提示已停用
+1. lock_app 锁微信，图标保留、点开被挡在「不能打开应用」+ 我们自己那句正文
 2. 到期后 guard 自动解，且不依赖 AI 主动调用
 3. 硬拒包（设置、桌面、Operit、Shizuku）任何路径都锁不上
 4. 未勾选可锁名单的 App 锁不上，且返回明确原因

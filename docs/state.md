@@ -36,11 +36,11 @@
 # 锁记录生命周期
 
 ```
-待锁 → 已锁（pm disable-user）
-        ├─ 到期：until 已过且已授权 → pm enable → 移除记录
-        ├─ 求饶：用户说「求你了」→ AI 调 unlock_app → pm enable → 移除记录
+待锁 → 已锁（pm suspend --dialogMessage）
+        ├─ 到期：until 已过且已授权 → pm unsuspend → 移除记录
+        ├─ 求饶：用户说「求你了」→ AI 调 unlock_app → pm unsuspend → 移除记录
         ├─ 硬顶：不限期到 24h → 强制解除
-        └─ 手动：面板点解 → pm enable → 移除记录
+        └─ 手动：面板点解 → pm unsuspend → 移除记录
 ```
 
 # 三个巡检触发源
@@ -49,7 +49,7 @@
 2. **工作流定时**：Operit 周期任务，源码下限 15 分钟（`WorkflowScheduler` clamp）
 3. **惰性巡检**：AI 每次调用本插件工具时顺带跑一次
 
-`guard()` 必须可重入去重：三条触发源可能几乎同时进来，用状态文件里的短暂标记避免重复 `pm enable`。
+`guard()` 必须可重入去重：三条触发源可能几乎同时进来，用状态文件里的短暂标记避免重复 `pm unsuspend`。
 
 # 时长语义
 

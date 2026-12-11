@@ -7,7 +7,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.2.0
+// 版本：      1.3.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -111,69 +111,89 @@ async function run(command) {
 }
 
 /**
- * 硬锁：禁用指定包的用户 0 实例。
- * 等价命令 pm disable-user --user 0 <pkg>；判定依据是输出里的 new state: disabled。
+ * 把一段文本包成 sh 单引号串，内部单引号转义成 '\''。
+ * 单引号内保留真换行与反斜杠，消息里的中文、标点、`\n` 都不会被二次解释。
+ * @param {string} value - 原始文本
+ * @returns {string} 可直接拼进命令的字面量
+ */
+function quoteForShell(value) {
+  return "'" + String(value).replace(/'/g, "'\\''") + "'";
+}
+
+/**
+ * 硬锁：挂起指定包的用户 0 实例，点开时系统弹「不能打开应用」+ 自定义正文。
+ * 等价命令 pm suspend --dialogMessage '<msg>' --user 0 <pkg>；
+ * 判定依据是输出里的 new suspended state: true。
  * @param {string} pkg - 目标包名
+ * @param {string} message - 弹窗正文，调用方负责截断
  * @returns {Promise<object>} { ok, output, error }
  */
-async function disablePackage(pkg) {
+async function suspendPackage(pkg, message) {
   const target = safePackage(pkg);
   if (!target) {
     return { ok: false, output: '', error: '包名不合法: ' + String(pkg) };
   }
-  const result = await run('pm disable-user --user 0 ' + target);
+  const body = message === undefined || message === null ? '' : String(message);
+  if (!body.trim()) {
+    return { ok: false, output: '', error: '弹窗正文为空' };
+  }
+  const command = 'pm suspend --dialogMessage ' + quoteForShell(body) + ' --user 0 ' + target;
+  const result = await run(command);
   const text = (result.output || '').toLowerCase();
-  const ok = result.ok && (text.indexOf('new state: disabled') >= 0 || text.indexOf('new state: disabled-user') >= 0);
+  const ok = result.ok && text.indexOf('new suspended state: true') >= 0;
   return {
     ok,
     output: result.output,
-    error: ok ? '' : (result.error || '未看到 disabled 状态，命令输出: ' + (result.output || '').slice(0, 200))
+    error: ok ? '' : (result.error || '未看到 suspended 状态，命令输出: ' + (result.output || '').slice(0, 200))
   };
 }
 
 /**
- * 解锁：重新启用指定包。
- * 等价命令 pm enable <pkg>；判定依据是输出里的 new state: enabled。
+ * 解锁：取消挂起指定包。
+ * 等价命令 pm unsuspend --user 0 <pkg>；判定依据是输出里的 new suspended state: false。
  * @param {string} pkg - 目标包名
  * @returns {Promise<object>} { ok, output, error }
  */
-async function enablePackage(pkg) {
+async function unsuspendPackage(pkg) {
   const target = safePackage(pkg);
   if (!target) {
     return { ok: false, output: '', error: '包名不合法: ' + String(pkg) };
   }
-  const result = await run('pm enable ' + target);
+  const result = await run('pm unsuspend --user 0 ' + target);
   const text = (result.output || '').toLowerCase();
-  const ok = result.ok && text.indexOf('new state: enabled') >= 0;
+  const ok = result.ok && text.indexOf('new suspended state: false') >= 0;
   return {
     ok,
     output: result.output,
-    error: ok ? '' : (result.error || '未看到 enabled 状态，命令输出: ' + (result.output || '').slice(0, 200))
+    error: ok ? '' : (result.error || '未看到 unsuspended 状态，命令输出: ' + (result.output || '').slice(0, 200))
   };
 }
 
 /**
- * 查询包当前是否处于禁用状态。
- * 用 pm list packages -d 取全部禁用包再比对，比解析 dumpsys 稳。
+ * 读单包在用户 0 下的挂起状态。
+ * 用 dumpsys package 里 User 0 那一行的 suspended= 字段，逐包查询、不依赖全局列表。
+ * 查询失败与「未挂起」必须分开：失败返回 ok:false，别让 guard 把读不到当成被绕过。
  * @param {string} pkg - 目标包名
- * @returns {Promise<boolean>} 是否禁用；命令失败一律按「未禁用」返回
+ * @returns {Promise<object>} { ok, suspended, error }
  */
-async function isPackageDisabled(pkg) {
+async function getSuspendState(pkg) {
   const target = safePackage(pkg);
   if (!target) {
-    return false;
+    return { ok: false, suspended: false, error: '包名不合法: ' + String(pkg) };
   }
-  const result = await run('pm list packages -d');
+  const result = await run('dumpsys package ' + target);
   if (!result.ok) {
-    return false;
+    return { ok: false, suspended: false, error: result.error || 'dumpsys 执行失败' };
   }
   const lines = String(result.output || '').split('\n');
   for (let i = 0; i < lines.length; i += 1) {
-    if (lines[i].trim() === 'package:' + target) {
-      return true;
+    const line = lines[i];
+    if (line.indexOf('User 0:') < 0) {
+      continue;
     }
+    return { ok: true, suspended: line.indexOf('suspended=true') >= 0, error: '' };
   }
-  return false;
+  return { ok: false, suspended: false, error: 'dumpsys 输出里没有 User 0 信息' };
 }
 
 /**
@@ -257,9 +277,10 @@ async function currentForegroundPackage() {
 // ---------------------------------------------------------------------------
 
 exports.run = run;
-exports.disablePackage = disablePackage;
-exports.enablePackage = enablePackage;
-exports.isPackageDisabled = isPackageDisabled;
+exports.quoteForShell = quoteForShell;
+exports.suspendPackage = suspendPackage;
+exports.unsuspendPackage = unsuspendPackage;
+exports.getSuspendState = getSuspendState;
 exports.listInstalledApps = listInstalledApps;
 exports.clearAppCache = clearAppCache;
 exports.currentForegroundPackage = currentForegroundPackage;

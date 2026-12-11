@@ -9,8 +9,8 @@
     "en": "MLN App Lock"
   },
   "description": {
-    "zh": "让 AI 自己决定锁哪个 App、锁多久、写什么解锁文案。硬锁走 pm disable-user（Shizuku/ADB），解锁靠用户回来求或到期自动解。",
-    "en": "Let the AI decide which app to lock, for how long, and what the unlock message says. Hard lock via pm disable-user (Shizuku/ADB)."
+    "zh": "让 AI 自己决定锁哪个 App、锁多久、写什么解锁文案。硬锁走 pm suspend（Shizuku/ADB），点开被系统挡住并显示 AI 那句话，解锁靠用户回来求或到期自动解。",
+    "en": "Let the AI decide which app to lock, for how long, and what the unlock message says. Hard lock via pm suspend (Shizuku/ADB) so the dialog shows the AI's own line; release by asking or on expiry."
   },
   "enabled_by_default": true,
   "main": "main.js",

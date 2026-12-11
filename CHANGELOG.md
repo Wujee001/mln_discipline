@@ -12,7 +12,13 @@
 
 - 插件骨架：manifest、main、packages（discipline / logger / state / shell / rules）、面板
 - 架构、函数清单、状态机三份文档
-- 决策落定：硬锁 `pm disable-user`、反向白名单、24 小时硬顶、原子写状态、256KB 日志轮转
+- 决策落定：反向白名单、24 小时硬顶、原子写状态、256KB 日志轮转
+- 硬锁改用 `pm suspend --dialogMessage`：图标保留、点开被系统挡在「不能打开应用」+ 自带正文；正文截 200 字，单引号安全转义
+
+### 变更
+
+- 放弃 `pm disable-user`：禁用会让图标消失，看不到家机写的话
+- 巡检改为逐包 `dumpsys package` 读 `suspended=true`，读不到就跳过，不当绕过
 
 ### 未实现
 

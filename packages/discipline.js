@@ -6,7 +6,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.2.1
+// 版本：      1.3.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -15,8 +15,8 @@
     "name": "discipline",
     "display_name": { "zh": "锁应用", "en": "App Lock" },
     "description": {
-        "zh": "应用锁工具集。可以锁住指定 App、设定解锁时间或要求用户回来求，弹窗文案由自己写。硬锁走 pm disable-user，需要 Shizuku/ADB 权限。",
-        "en": "App lock toolkit. Lock an app, set an unlock time or require the user to come back and ask, with a custom message. Hard lock via pm disable-user; requires Shizuku/ADB."
+        "zh": "应用锁工具集。可以锁住指定 App、设定解锁时间或要求用户回来求，弹窗文案由自己写。硬锁走 pm suspend，点开会被系统挡住，需要 Shizuku/ADB 权限。",
+        "en": "App lock toolkit. Lock an app, set an unlock time or require the user to come back and ask, with a custom message. Hard lock via pm suspend; requires Shizuku/ADB."
     },
     "enabledByDefault": true,
     "category": "System",
@@ -57,8 +57,8 @@
         {
             "name": "unlock_app",
             "description": {
-                "zh": "解开一个 App 的锁，恢复可用。用户求过、或你判断可以放行时调用。顺序是先 enable 再删记录。message 可选，是你放行时想说的那句话，不传则只说「XX 已经解开了」。",
-                "en": "Unlock an app and restore it. Call it when the user has asked, or when you decide to release. Enable first, then drop the record. message is optional text you want to say on release."
+                "zh": "解开一个 App 的锁，恢复可用。用户求过、或你判断可以放行时调用。顺序是先 unsuspend 再删记录。message 可选，是你放行时想说的那句话，不传则只说「XX 已经解开了」。",
+                "en": "Unlock an app and restore it. Call it when the user has asked, or when you decide to release. Unsuspend first, then drop the record. message is optional text you want to say on release."
             },
             "parameters": [
                 {
@@ -210,6 +210,22 @@ const MAX_CANDIDATES = 10;
 /** 通知标题缺省值，AI 没写标题时用它。 */
 const DEFAULT_NOTICE_TITLE = '被我锁住了';
 
+/** 弹窗正文上限，超了截断加省略号，免得撑爆系统对话框布局。 */
+const MAX_NOTICE_CHARS = 200;
+
+/**
+ * 截断用于弹窗的文案，按字符（码点）数算，不把表情劈成半个。
+ * @param {string} value - 原文
+ * @returns {string} 不超过 MAX_NOTICE_CHARS 的文本
+ */
+function clipNotice(value) {
+  const chars = Array.from(String(value || ''));
+  if (chars.length <= MAX_NOTICE_CHARS) {
+    return chars.join('');
+  }
+  return chars.slice(0, MAX_NOTICE_CHARS).join('') + '…';
+}
+
 /**
  * 在锁记录里认包：先精确包名，再精确应用名，最后模糊。
  * @param {object[]} locks - 锁记录数组
@@ -311,15 +327,15 @@ function text(value) {
 
 /**
  * 锁住一个 App。
- * 顺序固定：解析包名 → 准入 → 收敛时长 → 先写盘（pending/adopted）→ 执行 pm disable → 推进状态。
- * 同包重复锁按覆盖处理；已禁用但无记录的外来锁按接管处理，不重复执行命令。
+ * 顺序固定：解析包名 → 准入 → 收敛时长 → 先写盘（pending/adopted）→ 执行 pm suspend → 推进状态。
+ * 同包重复锁按覆盖处理；已被挂起但无记录的外来锁按接管处理，不重复执行命令。
  * @param {object} params - { app, seconds, message }
  * @returns {Promise<object>} { ok, pkg, covered, adopted, until, remaining_seconds, code }
  */
 async function lock_app(params) {
   const input = params || {};
   const appText = text(input.app);
-  const message = text(input.message);
+  const message = clipNotice(text(input.message));
   const noticeTitle = text(input.title) || DEFAULT_NOTICE_TITLE;
 
   if (!appText) {
@@ -366,9 +382,10 @@ async function lock_app(params) {
   const now = Date.now();
   const until = now + durationMs;
   const covered = current.locks.some((lock) => lock.pkg === pkg);
-  const alreadyDisabled = await shell.isPackageDisabled(pkg);
+  const suspendState = await shell.getSuspendState(pkg);
+  const alreadySuspended = suspendState.ok && suspendState.suspended;
 
-  if (alreadyDisabled) {
+  if (alreadySuspended) {
     const adopted = await state.addLock(dir, {
       pkg,
       label: appText,
@@ -379,7 +396,7 @@ async function lock_app(params) {
       status: state.LOCK_STATUS.ADOPTED,
       adopted: true
     });
-    logEvent('warn', 'lock_app 接管外来禁用: ' + pkg);
+    logEvent('warn', 'lock_app 接管外来挂起: ' + pkg);
     await post_notice({ message, title: noticeTitle });
     return {
       ok: true,
@@ -388,7 +405,7 @@ async function lock_app(params) {
       adopted: true,
       until,
       remaining_seconds: Math.floor(durationMs / 1000),
-      message: '它之前就被禁用了，没有本插件的记录，现已纳入管理'
+      message: '它之前就被挂起了，没有本插件的记录，现已纳入管理'
     };
   }
 
@@ -403,11 +420,11 @@ async function lock_app(params) {
     adopted: false
   });
 
-  const disabled = await shell.disablePackage(pkg);
-  if (!disabled.ok) {
+  const suspended = await shell.suspendPackage(pkg, message);
+  if (!suspended.ok) {
     await state.removeLock(dir, pkg);
-    logEvent('error', 'lock_app 执行失败并回滚: ' + pkg + ' | ' + disabled.error);
-    return { ok: false, code: 'SHELL_FAILED', pkg, message: disabled.error };
+    logEvent('error', 'lock_app 执行失败并回滚: ' + pkg + ' | ' + suspended.error);
+    return { ok: false, code: 'SHELL_FAILED', pkg, message: suspended.error };
   }
 
   await state.patchLock(dir, pkg, { status: state.LOCK_STATUS.LOCKED });
@@ -427,8 +444,8 @@ async function lock_app(params) {
 
 /**
  * 解开一个 App 的锁。
- * 只在锁记录里认包 —— 没有记录就拒绝，避免变成万能 enable 绕穿硬拒名单。
- * 顺序与 lock_app 相反：先 pm enable，成功后再删记录；失败保留记录等下次重试。
+ * 只在锁记录里认包 —— 没有记录就拒绝，避免变成万能 unsuspend 绕穿硬拒名单。
+ * 顺序与 lock_app 相反：先 pm unsuspend，成功后再删记录；失败保留记录等下次重试。
  * @param {object} params - { app, message }
  * @returns {Promise<object>} { ok, pkg, code, message }
  */
@@ -460,7 +477,7 @@ async function unlock_app(params) {
     return {
       ok: false,
       code: 'NOT_LOCKED',
-      message: '当前没有它的锁记录，什么都没改（不顺手解开没记录的禁用包）'
+      message: '当前没有它的锁记录，什么都没改（不顺手解开没记录的挂起包）'
     };
   }
 
@@ -468,7 +485,7 @@ async function unlock_app(params) {
   const pkg = lock.pkg;
   const label = lock.label || pkg;
 
-  const result = await shell.enablePackage(pkg);
+  const result = await shell.unsuspendPackage(pkg);
   if (!result.ok) {
     if (String(result.error || '').toLowerCase().indexOf('not installed') >= 0) {
       await state.removeLock(dir, pkg);
@@ -540,7 +557,8 @@ async function list_locks() {
 
 /**
  * 巡检一次。
- * 顺序：去重 → 取一次包状态 → 收拾 pending → 解到期 → 抓绕过 → 合并写盘一次。
+ * 顺序：去重 → 取已装列表 → 收拾 pending → 解到期 → 抓绕过 → 合并写盘一次。
+ * 挂起状态逐包查：pm list packages -d 只反映 disabled，看不到 suspended。
  * 全程静默，不发任何通知。
  * @returns {Promise<object>} { ok, skipped, unlocked, breached, dropped, fixed }
  */
@@ -559,10 +577,9 @@ async function guard() {
   }
 
   const installed = await packageSet('pm list packages');
-  const disabled = await packageSet('pm list packages -d');
-  if (!installed || !disabled) {
-    // 取不到包状态就什么都别动，免得把好好的锁误判成被绕过
-    return { ok: false, code: 'SHELL_FAILED', message: '取不到已安装/已禁用包列表' };
+  if (!installed) {
+    // 取不到包列表就什么都别动，免得把好好的锁误判成被绕过
+    return { ok: false, code: 'SHELL_FAILED', message: '取不到已安装包列表' };
   }
 
   const unlocked = [];
@@ -574,14 +591,28 @@ async function guard() {
   for (let i = 0; i < current.locks.length; i += 1) {
     const lock = current.locks[i];
     const pkg = lock.pkg;
-    const isDisabled = disabled[pkg] === true;
-    const isInstalled = installed[pkg] === true;
     const until = Number(lock.until) || (Number(lock.created_at) || 0) + DAY_MS;
     const expired = until <= now;
+    const isPending = lock.status === state.LOCK_STATUS.PENDING;
 
-    // ① 上次崩在 pm 中途的 pending：按实际状态补账
-    if (lock.status === state.LOCK_STATUS.PENDING) {
-      if (isDisabled) {
+    // ① 包没了：记录作废，不算违约
+    if (installed[pkg] !== true) {
+      dropped.push(pkg);
+      continue;
+    }
+
+    const suspendState = await shell.getSuspendState(pkg);
+    if (!suspendState.ok) {
+      // 单包读不到就不动它，留到下一轮，别把读失败当成绕过
+      kept.push(lock);
+      logEvent('warn', 'guard 读不到挂起状态，跳过: ' + pkg + ' | ' + suspendState.error);
+      continue;
+    }
+    const isSuspended = suspendState.suspended;
+
+    // ② 上次崩在 pm 中途的 pending：按实际状态补账
+    if (isPending) {
+      if (isSuspended) {
         lock.status = state.LOCK_STATUS.LOCKED;
         fixed.push(pkg);
         kept.push(lock);
@@ -591,15 +622,9 @@ async function guard() {
       continue;
     }
 
-    // ② 包没了：记录作废，不算违约
-    if (!isInstalled) {
-      dropped.push(pkg);
-      continue;
-    }
-
-    // ③ 还禁着且到期：解开，静默
-    if (isDisabled && expired) {
-      const result = await shell.enablePackage(pkg);
+    // ③ 还挂着且到期：解开，静默
+    if (isSuspended && expired) {
+      const result = await shell.unsuspendPackage(pkg);
       if (result.ok) {
         unlocked.push(pkg);
         logEvent('info', 'guard 到期解锁: ' + pkg);
@@ -610,15 +635,15 @@ async function guard() {
       continue;
     }
 
-    // ④ 没禁也没到期：被手动绕过了
-    if (!isDisabled && !expired) {
+    // ④ 没挂也没到期：被手动绕过了
+    if (!isSuspended && !expired) {
       breached.push(pkg);
       logEvent('warn', 'guard 发现绕过: ' + pkg);
       continue;
     }
 
-    // ⑤ 没禁但已过期：可能是自己上次解了没来得及删记录，静默清掉
-    if (!isDisabled && expired) {
+    // ⑤ 没挂但已过期：可能是自己上次解了没来得及删记录，静默清掉
+    if (!isSuspended && expired) {
       dropped.push(pkg);
       continue;
     }

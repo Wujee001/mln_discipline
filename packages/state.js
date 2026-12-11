@@ -29,7 +29,7 @@ const FILE_TMP = 'state.json.tmp';
 /** breaches 数组最多保留条数。 */
 const MAX_BREACHES = 50;
 
-/** 锁记录状态：pending=已写盘待锁，locked=已锁，adopted=接管的外来禁用。 */
+/** 锁记录状态：pending=已写盘待锁，locked=已锁，adopted=接管的外来挂起。 */
 const LOCK_STATUS = {
   PENDING: 'pending',
   LOCKED: 'locked',
