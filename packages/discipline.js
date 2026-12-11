@@ -676,6 +676,34 @@ async function post_notice(params) {
   }
 }
 
+/**
+ * 前台巡检钩子：Operit 回到前台时跑一次 guard。
+ * 必须由模块导出（宿主按 require + export 名重建函数），不能是本地闭包。
+ * 钩子内部自己吞异常，绝不把错误抛回宿主的事件分发。
+ * @returns {Promise<object>} guard 的返回；失败返回 { ok: false }
+ */
+async function onApplicationForeground() {
+  try {
+    const result = await guard();
+    if (result && result.ok && !result.skipped) {
+      const parts = [];
+      if (result.unlocked.length) {
+        parts.push('解 ' + result.unlocked.length);
+      }
+      if (result.breached.length) {
+        parts.push('违约 ' + result.breached.length);
+      }
+      if (parts.length) {
+        logEvent('info', '前台巡检: ' + parts.join('，'));
+      }
+    }
+    return result;
+  } catch (error) {
+    logEvent('error', '前台巡检异常: ' + (error && error.message ? error.message : error));
+    return { ok: false, code: 'HOOK_FAILED' };
+  }
+}
+
 // ---------------------------------------------------------------------------
 // 导出
 // ---------------------------------------------------------------------------
@@ -686,3 +714,4 @@ exports.list_locks = list_locks;
 exports.guard = guard;
 exports.resolve_package = resolve_package;
 exports.post_notice = post_notice;
+exports.onApplicationForeground = onApplicationForeground;

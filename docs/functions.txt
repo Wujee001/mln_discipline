@@ -1,7 +1,7 @@
 <!--
   函数清单
   每行一个函数，标注调用关系，供逐函数商谈逻辑；状态：待定 / 已确认 / 已实现。
-  作者：@Wujee001  创建日期：2026-12-11  版本：1.1.4  MIT License
+  作者：@Wujee001  创建日期：2026-12-11  版本：1.1.5  MIT License
 -->
 
 文件                     | 函数                      | 用处                           | 调用者                          | 被调用             | 入参                       | 返回                       | 状态
@@ -16,11 +16,12 @@ packages/discipline.js   | post_notice               | 发通知文案          
 packages/discipline.js   | configDir                 | 取插件配置目录                 | lock_app 等                     | ToolPkg.getConfigDir       | 无                         | string                     | 已实现
 packages/discipline.js   | logEvent                  | 安全写日志，logger 没就静默    | 各工具函数                      | logger.*                   | {level, message}           | void                       | 已实现
 packages/discipline.js   | text                      | 入参归一化                     | 各工具函数                      | 无                         | {value}                    | string                     | 已实现
-packages/logger.js       | createLogger              | 造 logger 实例                 | discipline.js / 其他模块        | format, appendLine, rotateIfNeeded | {dir, level, console} | logger 对象        | 待定
-packages/logger.js       | format                    | 格式化一行日志                 | createLogger                    | 无                         | {level, message}           | string                     | 待定
-packages/logger.js       | rotateIfNeeded            | 超 256KB 轮转为 .log.1         | appendLine                      | Tools.Files                | {logPath}                  | Promise<boolean>           | 待定
-packages/logger.js       | appendLine                | 追加一行到日志文件             | createLogger 的实例方法         | rotateIfNeeded, Tools.Files | {logPath, line}           | Promise<void>              | 待定
-packages/logger.js       | readTail                  | 读日志尾部供面板显示           | 面板                           | Tools.Files                | {logPath, maxLines}        | Promise<string[]>          | 待定
+packages/logger.js       | createLogger              | 造 logger 实例                 | discipline.js / 其他模块        | format, appendLine         | {dir, path, level}         | logger 对象                | 已实现
+packages/logger.js       | format                    | 格式化一行日志                 | createLogger                    | nowText                    | {level, message}           | string                     | 已实现
+packages/logger.js       | nowText                   | 取设备时区时间戳               | format                          | Java 桥 TimeZone           | 无                         | string                     | 已实现
+packages/logger.js       | rotateIfNeeded            | 超 256KB 轮转为 .log.1         | appendLine                      | Tools.Files                | {logPath, incoming}        | Promise<boolean>           | 已实现
+packages/logger.js       | appendLine                | 排队追加一行到日志文件         | createLogger 的实例方法         | rotateIfNeeded, Tools.Files | {logPath, line}           | Promise<void>              | 已实现
+packages/logger.js       | readTail                  | 读日志尾部供面板显示           | 面板                           | Tools.Files                | {logPath, maxLines}        | Promise<string[]>          | 已实现
 packages/state.js        | emptyState                | 造空状态                       | readState                       | 无                         | 无                         | state                      | 已实现
 packages/state.js        | readState                 | 读状态，坏则回退 .bak          | discipline.js / 面板            | migrate, emptyState        | {dir}                      | Promise<state>             | 已实现
 packages/state.js        | writeState                | 原子写：tmp → bak → 转正       | addLock / patchLock / removeLock / addBreach | Tools.Files    | {dir, state}               | Promise<state>             | 已实现
@@ -42,9 +43,9 @@ packages/rules.js        | isHardDenied              | 判断硬拒（精确 + �
 packages/rules.js        | isLockable                | 判断可锁（硬拒 + 白名单）      | lock_app / resolve_package      | isHardDenied               | {state, pkg}               | boolean                    | 已实现
 packages/rules.js        | clampDuration             | 时长收敛到 30s–24h             | lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
 packages/rules.js        | resolvePackage            | 模糊匹配包名，歧义返回空串     | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 已实现
-main.js                  | onApplicationForeground   | 前台事件触发巡检               | 宿主生命周期事件                | discipline.guard           | {event, eventPayload, pluginId} | Promise              | 待定
-main.js                  | register                  | 注册钩子与面板                 | 模块加载时自动执行              | ToolPkg.register*          | 无                         | void                       | 待定
+packages/discipline.js   | onApplicationForeground  | 前台钩子：转手调 guard      | 宿主生命周期事件                | guard                      | 无                         | Promise<guard 结果>        | 已实现
+main.js                  | registerToolPkg           | 注册前台钩子与面板模块         | 宿主加载主脚本后调用            | ToolPkg.registerAppLifecycleHook / registerToolboxUiModule | {params} | {hook, panel} | 已实现
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板                       | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 待定
 
-统计：35 个函数，已实现 31（rules 4 + shell 8 + state 9 + discipline 10），待定 4
-待定清单：logger 5 个 / main 2 个 / 面板 1 个
+统计：37 个函数，已实现 36（rules 4 + shell 8 + state 9 + discipline 12 + logger 5 + main 1），待定 1
+待定清单：面板 Screen（index.ui.js）
