@@ -71,7 +71,9 @@ function registerToolPkg(params) {
 
 // ---------------------------------------------------------------------------
 // 导出
+//
+// 宿主只按字符串 "registerToolPkg" 找注册函数（ToolPkgMainRegistrationScriptParser），
+// 所以非默认导出名一律不认，不要在这里加别名。
 // ---------------------------------------------------------------------------
 
 exports.registerToolPkg = registerToolPkg;
-exports.register = registerToolPkg;

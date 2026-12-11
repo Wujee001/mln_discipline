@@ -3,7 +3,7 @@
 //
 // 提供分级日志，落盘到插件配置目录下的 logs/mln_discipline.log，超 256KB 轮转为 .log.1。
 // 文件读写走 Tools.Files（write(path, text, true) 即追加，父目录自动创建）；时间取设备时区。
-// 被 state.js、shell.js、discipline.js、guard 调用；日志自身任何失败都静默，不影响业务。
+// 只被 main.js 与 discipline.js 调用；日志自身任何失败都静默，不影响业务。
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
@@ -104,12 +104,16 @@ function byteLen(text) {
 
 /**
  * 取日志文件当前字节数；取不到（不存在等）返回 -1。
+ * 宿主 Tools.Files.info 返回 FileInfoData { size, ... }，size 是数字；兼容纯文本形态的命令行输出。
  * @param {string} logPath - 日志路径
  * @returns {Promise<number>} 字节数
  */
 async function sizeOf(logPath) {
   try {
-    const result = await Tools.Files.info(logPath);
+    const result = await Tools.Files.info(String(logPath || ''));
+    if (result && typeof result.size === 'number') {
+      return result.size;
+    }
     const text = typeof result === 'string'
       ? result
       : (result && (result.content || result.output)) || '';
@@ -282,20 +286,11 @@ function sharedLogger() {
 
 // ---------------------------------------------------------------------------
 // 导出
+//
+// 对外只暴露「写一行日志」和「读日志尾部」两组能力；LEVELS / 轮转 / 格式化都是内部细节。
 // ---------------------------------------------------------------------------
 
-exports.LEVELS = LEVELS;
-exports.MAX_LOG_BYTES = MAX_LOG_BYTES;
-exports.DEFAULT_LEVEL = DEFAULT_LEVEL;
-exports.MAX_MESSAGE_CHARS = MAX_MESSAGE_CHARS;
-exports.FILE_LOG = FILE_LOG;
-exports.FILE_PREV = FILE_PREV;
-exports.createLogger = createLogger;
-exports.format = format;
-exports.rotateIfNeeded = rotateIfNeeded;
-exports.appendLine = appendLine;
 exports.readTail = readTail;
-exports.nowText = nowText;
 exports.debug = (message) => sharedLogger().debug(message);
 exports.info = (message) => sharedLogger().info(message);
 exports.warn = (message) => sharedLogger().warn(message);

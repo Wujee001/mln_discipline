@@ -36,7 +36,7 @@ mln_discipline/
   依赖: packages/discipline.js、ui/lock_panel/index.ui.js
   异常: 注册失败应只记日志，不能抛到宿主炸掉包
   日志: logger
-  待办: 面板注册的 screen 路径基准（相对 main.js 还是包根）待真机验证
+  已验证: screen 路径以包根为基准（'ui/lock_panel/index.ui.js' 装载后能正常打开面板）
 
 [模块] packages/discipline.js
   职责: 实现 AI 可调用的 9 个工具 + 前台钩子
@@ -45,7 +45,8 @@ mln_discipline/
   依赖: logger / state / shell / rules
   异常: 一律返回 { ok:false, code, message }，不裸抛
   日志: lock / unlock / guard / shell 异常，文案正文不入日志
-  待办: 首次真机装载后确认工具注册名与返回结构被宿主接受
+  已验证: 装载后 9 个工具注册成功；宿主按「子包:工具名」寻址（discipline:list_apps），
+          裸工具名会报 Tool not found，面板侧统一补前缀
 
 [模块] packages/logger.js
   职责: 提供分级日志与日志尾部读取
@@ -82,7 +83,7 @@ mln_discipline/
   职责: 面板：勾名单、看锁、手解、看日志
   输入: ComposeDslContext
   输出: UI 树
-  依赖: ctx.UI / ctx.useState / ctx.callTool
+  依赖: ctx.UI / ctx.useState / ctx.callTool；调工具须带子包前缀（discipline:list_apps）
   异常: 数据取不到时渲染空态，不白屏
   日志: 只记关键操作
 
@@ -95,7 +96,7 @@ AI 调 lock_app(app, seconds, message)
 巡检（两源：前台钩子 / 工作流定时；AI 也可手动调 guard）
   → 逐条锁 → shell.getSuspendState 单包读状态（读不到就跳过）→ 到期且仍挂起 → shell.unsuspendPackage → state.removeLock
 面板手动解
-  → shell.unsuspendPackage → state.removeLock
+  → discipline.unlock_app（先 shell.unsuspendPackage，成功后才 state.removeLock）
 
 [依赖]
 宿主能力：Tools.System.shell / sendNotification；Tools.Files 读写文件

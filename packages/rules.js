@@ -21,7 +21,8 @@
 /**
  * 硬拒名单：连在面板里勾都不允许。锁了会变砖、进不去宿舍、付不了钱或漏掉学校签到。
  * 微信、QQ 不在名单里，用户明确要求可以锁。
- * 名单按用户 nova13 真机 `pm list packages -3` 的实测包名填。
+ * 名单按用户 nova13 真机实测的包名整理，系统包（设置、桌面、SystemUI 等）也一并列出——
+ * 它们不会出现在 `pm list packages -3` 里，但仍可能通过包名直传进来，所以必须挡。
  */
 const HARD_DENY = [
   // 系统本身：锁了就是砖
@@ -222,8 +223,6 @@ function resolvePackage(apps, keyword) {
 // 导出
 // ---------------------------------------------------------------------------
 
-exports.HARD_DENY = HARD_DENY;
-exports.HARD_DENY_PREFIXES = HARD_DENY_PREFIXES;
 exports.MAX_LOCK_MS = MAX_LOCK_MS;
 exports.isHardDenied = isHardDenied;
 exports.isLockable = isLockable;

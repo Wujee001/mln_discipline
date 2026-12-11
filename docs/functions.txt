@@ -22,7 +22,7 @@ packages/discipline.js   | configDir                 | 取插件配置目录    
 packages/discipline.js   | logEvent                  | 安全写日志，logger 没就静默    | 各工具函数                      | logger.*                   | {level, message}           | void                       | 已实现
 packages/discipline.js   | text                      | 入参归一化                     | 各工具函数                      | 无                         | {value}                    | string                     | 已实现
 packages/discipline.js   | truthy                    | 宽松布尔解析                   | set_lockable                    | 无                         | {value}                    | boolean                    | 已实现
-packages/logger.js       | createLogger              | 造 logger 实例                 | discipline.js / 其他模块        | format, appendLine         | {dir, path, level}         | logger 对象                | 已实现
+packages/logger.js       | createLogger              | 造 logger 实例                 | sharedLogger（模块内）          | format, appendLine         | {dir, path, level}         | logger 对象                | 已实现
 packages/logger.js       | format                    | 格式化一行日志                 | createLogger                    | nowText                    | {level, message}           | string                     | 已实现
 packages/logger.js       | nowText                   | 取设备时区时间戳               | format                          | Java 桥 TimeZone           | 无                         | string                     | 已实现
 packages/logger.js       | rotateIfNeeded            | 超 256KB 轮转为 .log.1         | appendLine                      | Tools.Files                | {logPath, incoming}        | Promise<boolean>           | 已实现
@@ -51,5 +51,5 @@ ui/lock_panel/index.ui.js| Screen                    | 渲染面板：锁/名单
 ui/lock_panel/index.ui.js| remainText                | 剩余秒数直接显示（不换算）      | Screen                          | 无                         | {seconds, indefinite}      | string                     | 已实现
 ui/lock_panel/index.ui.js| colorOf                   | 取主题色，缺省回退             | Screen                          | 无                         | {colors, name}             | 颜色值                     | 已实现
 
-统计：45 个函数，全部实现（待真机验证）
+统计：45 个函数，全部实现（装载已验证；9 个工具与面板取数待逐项点验）
 待定清单：无

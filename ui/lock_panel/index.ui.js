@@ -260,7 +260,7 @@ function Screen(ctx) {
           UI.Text({
             text: (app.label || app.pkg) + (app.hard_denied ? '（硬拒）' : ''),
             fontSize: 14,
-            color: app.hard_denied ? colorOf(colors, 'onSurfaceVariant') : undefined
+            color: app.hard_denied ? colorOf(colors, 'onSurfaceVariant') : colorOf(colors, 'onSurface')
           }),
           UI.Text({
             text: app.pkg,
@@ -354,6 +354,9 @@ function Screen(ctx) {
 
 // ---------------------------------------------------------------------------
 // 导出
+//
+// 宿主渲染前按 default → Screen 的顺序取入口函数（JsComposeDslRuntimeScript），
+// 两个都导出，换版本也不会因为改名找不到入口。
 // ---------------------------------------------------------------------------
 
 exports.Screen = Screen;

@@ -79,8 +79,8 @@
         {
             "name": "list_locks",
             "description": {
-                "zh": "列出当前所有锁：包名、应用名、解锁文案、状态（locked/pending/expired）、剩余秒数、是否不限期。同时返回最近 3 条违约记录，用来判断是不是用户自己把锁撬了。",
-                "en": "List all locks: package, label, message, state (locked/pending/expired), remaining seconds, indefinite flag. Also returns the latest 3 breaches so you can tell whether the user bypassed a lock."
+                "zh": "列出当前所有锁：包名、应用名、解锁文案、状态（locked/pending/adopted/expired）、剩余秒数、是否不限期。同时返回最近 3 条违约记录，用来判断是不是用户自己把锁撬了。",
+                "en": "List all locks: package, label, message, state (locked/pending/adopted/expired), remaining seconds, indefinite flag. Also returns the latest 3 breaches so you can tell whether the user bypassed a lock."
             },
             "parameters": []
         },
@@ -214,6 +214,9 @@ const DEFAULT_NOTICE_TITLE = '被我锁住了';
 
 /** 弹窗正文上限，超了截断加省略号，免得撑爆系统对话框布局。 */
 const MAX_NOTICE_CHARS = 200;
+
+/** list_locks 的展示态：记录已到期但 guard 还没跑。只是返回值里的临时标注，不写回 state.json。 */
+const PHASE_EXPIRED = 'expired';
 
 /**
  * 截断用于弹窗的文案，按字符（码点）数算，不把表情劈成半个。
@@ -535,7 +538,7 @@ async function list_locks() {
     if (lock.status === state.LOCK_STATUS.PENDING) {
       phase = state.LOCK_STATUS.PENDING;
     } else if (until <= now) {
-      phase = 'expired';
+      phase = PHASE_EXPIRED;
     }
     return {
       pkg: lock.pkg,

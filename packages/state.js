@@ -74,6 +74,7 @@ function pickText(result) {
 
 /**
  * 判断宿主 exists 返回的真假。
+ * 正常形态是 FileExistsData { exists, isDirectory, size }，这里再兼容 success / 裸布尔 / 字符串三种兜底。
  * @param {*} result - Tools.Files.exists 返回值
  * @returns {boolean} 是否存在
  */
@@ -83,6 +84,9 @@ function pickBool(result) {
   }
   if (typeof result === 'string') {
     return result.trim().toLowerCase() === 'true';
+  }
+  if (result && typeof result.exists === 'boolean') {
+    return result.exists;
   }
   if (result && typeof result.success === 'boolean') {
     return result.success;
@@ -315,16 +319,10 @@ async function removeLock(dir, pkg) {
 // 导出
 // ---------------------------------------------------------------------------
 
-exports.SCHEMA_VERSION = SCHEMA_VERSION;
-exports.FILE_STATE = FILE_STATE;
-exports.FILE_BACKUP = FILE_BACKUP;
-exports.FILE_TMP = FILE_TMP;
 exports.MAX_BREACHES = MAX_BREACHES;
 exports.LOCK_STATUS = LOCK_STATUS;
-exports.emptyState = emptyState;
 exports.readState = readState;
 exports.writeState = writeState;
-exports.migrate = migrate;
 exports.addLock = addLock;
 exports.patchLock = patchLock;
 exports.removeLock = removeLock;

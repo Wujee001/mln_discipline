@@ -24,6 +24,10 @@
 - 清理死代码：`state.listActiveLocks`、`state.addBreach`、`shell.currentForegroundPackage`、`shell.clearAppCache` 及对应导出
 - 修 `lock_app` 重复锁被误判成「接管外来挂起」，现在按续期处理并重发 suspend 刷正文
 - 全部文件版本注释统一回 1.0.0，与 manifest 对齐
+- 修面板取数报 `Tool not found: list_apps`：宿主按「子包:工具名」寻址，面板统一补 `discipline:` 前缀
+- 修 `writeState` 的 `.bak` 备份分支永不触发：`Tools.Files.exists` 的 `exists` 字段没被认
+- 修 `logger` 的 256KB 轮转永不触发：文件体积该读 `info().size`，原来在等一个不存在的字段
+- 清理无引用导出（`logger` / `state` / `rules`）与 `main.js` 的死别名 `register`；`list_locks` 的 `expired` 抽成具名常量
 
 ### 已验证
 

@@ -44,6 +44,8 @@
 - `locks[].status`：`pending` / `locked` / `adopted`（接管的外来挂起）
 - `breaches`：人为绕过记录，只留最近 50 条
 
+`list_locks` 返回里还会出现 `expired`：那只是「已过期但 `guard` 还没跑」的展示态，按 `until` 现算，不写进文件。
+
 # 锁记录生命周期
 
 ```
@@ -51,7 +53,7 @@
         ├─ 到期：until 已过且已授权 → pm unsuspend → 移除记录
         ├─ 求饶：用户说「求你了」→ AI 调 unlock_app → pm unsuspend → 移除记录
         ├─ 硬顶：不限期到 90 天 → 强制解除
-        └─ 手动：面板点解 → pm unsuspend → 移除记录
+        └─ 手动：面板点解 → unlock_app → pm unsuspend → 移除记录
 ```
 
 # 巡检触发源
