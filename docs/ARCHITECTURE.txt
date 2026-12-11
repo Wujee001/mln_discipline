@@ -107,6 +107,12 @@ AI 调 lock_app(app, seconds, message)
 插件根：ToolPkg.getConfigDir() → state.json、state.json.bak、logs/mln_discipline.log
 无密钥、无远端、无账号
 
+[装载]
+包体：.toolpkg（zip，根放 manifest.json / main.js / packages / ui）
+落地：/sdcard/Android/data/com.ai.assistance.operit/files/packages/mln_discipline.toolpkg
+界面：包管理 → 插件 → 右下「+」（只认 .toolpkg）
+调试：广播 com.ai.assistance.operit.DEBUG_INSTALL_TOOLPKG，file_path 必须在该 packages 目录内
+
 [不做]
 不做跨 App 悬浮遮罩（1.0.1 无 ui.floatingWindows，出不来黑卡片）
 不做 force-stop 当主路径（用户可一键重开，不算锁）

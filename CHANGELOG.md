@@ -25,6 +25,12 @@
 - 修 `lock_app` 重复锁被误判成「接管外来挂起」，现在按续期处理并重发 suspend 刷正文
 - 全部文件版本注释统一回 1.0.0，与 manifest 对齐
 
+### 已验证
+
+- 首次真机装载通过（Operit 1.12.2）：容器启用、子包 `discipline` 启用、`loadAvailablePackages` errors=0
+- 宿主加载 `main.js`，状态目录与 `state.json` 在 `ToolPkg.getConfigDir` 下自动落盘
+
 ### 待做
 
-- 首次真机装载验证（宿主 Operit 1.12.2）
+- 9 个工具与「锁应用」面板在真机里的逐项点验
+- `application_on_foreground` 钩子触发后的到期自动解锁实测

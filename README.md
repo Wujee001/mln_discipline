@@ -24,13 +24,32 @@ Operit AI 的 ToolPkg 插件：让 AI 自己决定锁哪个 App、锁多久、�
 
 ## 安装
 
-拷贝整个目录到：
+先打包：zip 根目录直接放 `manifest.json`、`main.js`、`packages/`、`ui/`（不要再套一层 `mln_discipline/`），后缀改 `.toolpkg`。
+
+方式一，手机直接装：
+
+1. 包管理 → 插件（不是「沙盒包」）
+2. 点右下角「+」——那才是「导入外部插件」，上面那个商店图标是插件市场（源码里只认 `.toolpkg` 后缀，`.zip` 会报格式不支持）
+3. 装完确认「MLN 锁应用」是启用状态，重启一次 Operit
+
+方式二，ADB 调试安装（实测可用，改一版推一次最方便）。文件必须落在插件自己的 packages 目录里，放 Download 会被拒（`expects file inside external packages dir`）：
+
+```powershell
+adb push mln_discipline.toolpkg /sdcard/Android/data/com.ai.assistance.operit/files/packages/
+adb shell am broadcast -a com.ai.assistance.operit.DEBUG_INSTALL_TOOLPKG `
+  -e package_name mln_discipline `
+  -e file_path /sdcard/Android/data/com.ai.assistance.operit/files/packages/mln_discipline.toolpkg
+```
+
+装成功的日志长这样：
 
 ```
-/sdcard/Android/data/com.ai.assistance.operit/files/packages/mln_discipline/
+ToolPkgDebugInstallReceiver: Successfully installed debug toolpkg: mln_discipline
+PackageManager: Successfully enabled toolpkg container: mln_discipline
+ToolPkgDebugInstallReceiver: Enabled subpackages: discipline
 ```
 
-或用 Operit 的「导入包」选打成 zip 的 `.toolpkg`。
+运行期状态不在包里，在 `ToolPkg.getConfigDir('mln_discipline')`，实测是 `/sdcard/Download/Operit/plugins/mln_discipline/`（首次加载会自动建 `state.json`）。
 
 ## 使用
 
