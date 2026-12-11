@@ -7,7 +7,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.1.1
+// 版本：      1.0.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -242,31 +242,6 @@ async function writeState(dir, state) {
 }
 
 /**
- * 列出所有未到期的锁记录。
- * until 为空表示不限期，按 created_at + 90 天算；pending 也算在列表里（还没锁完）。
- * @param {object} state - 状态对象
- * @param {number} [now] - 当前毫秒时间戳
- * @returns {object[]} 锁记录数组
- */
-function listActiveLocks(state, now) {
-  const current = Number(now) || Date.now();
-  const locks = state && Array.isArray(state.locks) ? state.locks : [];
-  const result = [];
-  for (let i = 0; i < locks.length; i += 1) {
-    const lock = locks[i];
-    if (!lock || typeof lock.pkg !== 'string') {
-      continue;
-    }
-    const created = Number(lock.created_at) || 0;
-    const until = Number(lock.until) || (created + 24 * 60 * 60 * 1000);
-    if (until > current) {
-      result.push(lock);
-    }
-  }
-  return result;
-}
-
-/**
  * 新增或覆盖一条锁记录（同包名的旧记录被顶掉），不负责执行任何命令。
  * @param {string} dir - 插件配置目录
  * @param {object} record - { pkg, label, message, until, status, adopted }
@@ -336,28 +311,6 @@ async function removeLock(dir, pkg) {
   return writeState(dir, state);
 }
 
-/**
- * 追加一条违约记录（锁被绕过的事件），只留最近 MAX_BREACHES 条。
- * @param {string} dir - 插件配置目录
- * @param {object} entry - { pkg, at, type }
- * @returns {Promise<object>} 写入后的完整状态
- */
-async function addBreach(dir, entry) {
-  const state = await readState(dir);
-  const record = {
-    pkg: entry && entry.pkg ? String(entry.pkg).trim() : '',
-    at: entry && entry.at ? Number(entry.at) : Date.now(),
-    type: entry && entry.type ? String(entry.type) : 'manual_bypass'
-  };
-  if (!record.pkg) {
-    throw new Error('违约记录缺少 pkg');
-  }
-  const list = Array.isArray(state.breaches) ? state.breaches.slice() : [];
-  list.push(record);
-  state.breaches = list.slice(Math.max(0, list.length - MAX_BREACHES));
-  return writeState(dir, state);
-}
-
 // ---------------------------------------------------------------------------
 // 导出
 // ---------------------------------------------------------------------------
@@ -372,8 +325,6 @@ exports.emptyState = emptyState;
 exports.readState = readState;
 exports.writeState = writeState;
 exports.migrate = migrate;
-exports.listActiveLocks = listActiveLocks;
 exports.addLock = addLock;
 exports.patchLock = patchLock;
 exports.removeLock = removeLock;
-exports.addBreach = addBreach;

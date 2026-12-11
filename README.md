@@ -43,10 +43,10 @@ Operit AI 的 ToolPkg 插件：让 AI 自己决定锁哪个 App、锁多久、�
 ```
 manifest.json              插件清单
 main.js                    注册前台钩子与面板
-packages/discipline.js     工具入口（lock_app / unlock_app / list_locks / guard / resolve_package / post_notice）
+packages/discipline.js     工具入口（9 个 AI 工具 + 前台钩子）
 packages/logger.js         分级日志
 packages/state.js          state.json 原子读写
-packages/shell.js          pm/am/dumpsys 收口
+packages/shell.js          pm / dumpsys 收口
 packages/rules.js          可锁范围规则
 ui/lock_panel/index.ui.js  compose_dsl 面板
 docs/                      架构 / 函数清单 / 状态机
@@ -62,8 +62,10 @@ docs/                      架构 / 函数清单 / 状态机
 ## 已知限制
 
 - 做不出跨 App 的黑卡片弹窗：插件级悬浮窗（`ui.floatingWindows`）要 API 1.1.0，Operit 1.12.2 不含
+- 没有常驻进程：到期自动解只在 Operit 回前台或有定时任务触发时兑现；想准点解就配一条 15 分钟起的周期任务
 - 定时任务最短 15 分钟，锁 5 分钟这种只能靠回前台时补解
 - 不支持 root 专属能力
+- 弹窗正文是静态的，写死那一刻起不会再变；想知道还剩多久只能问 AI
 
 ## 许可证
 

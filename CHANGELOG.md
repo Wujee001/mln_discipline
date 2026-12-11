@@ -20,6 +20,10 @@
 - 放弃 `pm disable-user`：禁用会让图标消失，看不到「快来求我」那句话
 - 巡检改为逐包 `dumpsys package` 读 `suspended=true`，读不到就跳过，不当绕过
 - 不限期硬顶从 24 小时放宽到 90 天
+- 面板剩余时间改按秒直显，不再用 `h:mm:ss`
+- 清理死代码：`state.listActiveLocks`、`state.addBreach`、`shell.currentForegroundPackage`、`shell.clearAppCache` 及对应导出
+- 修 `lock_app` 重复锁被误判成「接管外来挂起」，现在按续期处理并重发 suspend 刷正文
+- 全部文件版本注释统一回 1.0.0，与 manifest 对齐
 
 ### 待做
 

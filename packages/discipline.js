@@ -1,12 +1,13 @@
 // ============================================================================
 // 工具入口模块
 //
-// 声明并实现 AI 可调用的 6 个工具：锁、解、查、巡检、解析包名、发文案。
+// 声明并实现 AI 可调用的 9 个工具：lock_app / unlock_app / list_locks / guard /
+// resolve_package / set_lockable / list_apps / read_logs / post_notice，另加前台钩子。
 // 运行时装在子包里，由 manifest 的 subpackages[].entry 指向；业务逻辑全部落在这里。
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.3.0
+// 版本：      1.0.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -366,7 +367,10 @@ async function lock_app(params) {
       ok: false,
       code: 'AMBIGUOUS',
       message: '没能在已装应用里唯一确定这个 App，请给出包名',
-      candidates: apps.filter((item) => item.pkg.toLowerCase().indexOf(appText.toLowerCase()) >= 0).slice(0, 10)
+      candidates: apps
+        .filter((item) => item.pkg.toLowerCase().indexOf(appText.toLowerCase()) >= 0)
+        .slice(0, MAX_CANDIDATES)
+        .map((item) => ({ pkg: item.pkg, label: item.label || '' }))
     };
   }
 
@@ -384,10 +388,11 @@ async function lock_app(params) {
   const until = now + durationMs;
   const covered = current.locks.some((lock) => lock.pkg === pkg);
   const suspendState = await shell.getSuspendState(pkg);
-  const alreadySuspended = suspendState.ok && suspendState.suspended;
+  // 已挂起 + 没有本插件记录，才是「接管外来挂起」；自己锁着再锁一次要走下面的续期
+  const alreadySuspended = suspendState.ok && suspendState.suspended && !covered;
 
   if (alreadySuspended) {
-    const adopted = await state.addLock(dir, {
+    await state.addLock(dir, {
       pkg,
       label: appText,
       title: noticeTitle,
@@ -402,7 +407,7 @@ async function lock_app(params) {
     return {
       ok: true,
       pkg,
-      covered,
+      covered: false,
       adopted: true,
       until,
       remaining_seconds: Math.floor(durationMs / 1000),
@@ -488,7 +493,9 @@ async function unlock_app(params) {
 
   const result = await shell.unsuspendPackage(pkg);
   if (!result.ok) {
-    if (String(result.error || '').toLowerCase().indexOf('not installed') >= 0) {
+    const reason = String(result.error || '').toLowerCase();
+    // pm 对不存在的包报 Unknown package，对已卸但仍有数据的报 not installed，两种都算没了
+    if (reason.indexOf('not installed') >= 0 || reason.indexOf('unknown package') >= 0) {
       await state.removeLock(dir, pkg);
       logEvent('warn', 'unlock_app 目标已卸载，记录作废: ' + pkg);
       return { ok: true, pkg, code: 'NOT_INSTALLED', message: label + ' 已经不在这台机器上了，记录已清掉' };

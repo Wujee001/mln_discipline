@@ -7,7 +7,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.1.1
+// 版本：      1.0.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -224,8 +224,6 @@ function resolvePackage(apps, keyword) {
 
 exports.HARD_DENY = HARD_DENY;
 exports.HARD_DENY_PREFIXES = HARD_DENY_PREFIXES;
-exports.MAX_LOCK_SECONDS = MAX_LOCK_SECONDS;
-exports.MIN_LOCK_SECONDS = MIN_LOCK_SECONDS;
 exports.MAX_LOCK_MS = MAX_LOCK_MS;
 exports.isHardDenied = isHardDenied;
 exports.isLockable = isLockable;

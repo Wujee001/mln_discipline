@@ -7,7 +7,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.3.0
+// 版本：      1.0.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -248,39 +248,12 @@ async function listInstalledApps() {
   return apps;
 }
 
-/**
- * 丢弃已装应用缓存，装/卸应用后需要立刻生效时调用。
- * @returns {void}
- */
-function clearAppCache() {
-  cachedApps = null;
-  cachedAt = 0;
-}
-
-/**
- * 取当前前台应用包名，供 guard 判断用户是不是又去开被锁的 App。
- * 解析 dumpsys window 的 mCurrentFocus，不同 ROM 字段可能不同，取不到返回空串。
- * @returns {Promise<string>} 前台包名，取不到返回空串
- */
-async function currentForegroundPackage() {
-  const result = await run("dumpsys window | grep -E 'mCurrentFocus|mFocusedApp'");
-  if (!result.ok) {
-    return '';
-  }
-  const text = String(result.output || '');
-  const match = text.match(/([A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)+)\/[\w.$]+/);
-  return match ? match[1] : '';
-}
-
 // ---------------------------------------------------------------------------
 // 导出
 // ---------------------------------------------------------------------------
 
 exports.run = run;
-exports.quoteForShell = quoteForShell;
 exports.suspendPackage = suspendPackage;
 exports.unsuspendPackage = unsuspendPackage;
 exports.getSuspendState = getSuspendState;
 exports.listInstalledApps = listInstalledApps;
-exports.clearAppCache = clearAppCache;
-exports.currentForegroundPackage = currentForegroundPackage;

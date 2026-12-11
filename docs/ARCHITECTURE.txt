@@ -11,10 +11,10 @@ mln_discipline/
 ├─ manifest.json              插件清单：id、版本、api_version、main、子包入口
 ├─ main.js                    只做注册：前台钩子 + 面板入口
 ├─ packages/
-│  ├─ discipline.js           工具入口（METADATA 声明 6 个工具 + 业务组装）
+│  ├─ discipline.js           工具入口（METADATA 声明 9 个工具 + 业务组装）
 │  ├─ logger.js               分级日志，落盘 + 256KB 轮转
 │  ├─ state.js                state.json 读写，原子写 + .bak + schema
-│  ├─ shell.js                shell 收口：pm/am/dumpsys
+│  ├─ shell.js                shell 收口：pm / dumpsys
 │  └─ rules.js                可锁范围：硬拒名单 + 反向白名单
 ├─ ui/lock_panel/index.ui.js  compose_dsl 面板
 ├─ docs/                      架构、函数清单、状态机
@@ -39,49 +39,44 @@ mln_discipline/
   待办: 面板注册的 screen 路径基准（相对 main.js 还是包根）待真机验证
 
 [模块] packages/discipline.js
-  职责: 实现 AI 可调用的 6 个工具
+  职责: 实现 AI 可调用的 9 个工具 + 前台钩子
   输入: params 对象（单个对象参数，不是位置参数）
   输出: 普通对象，宿主转成 tool result
   依赖: logger / state / shell / rules
   异常: 一律返回 { ok:false, code, message }，不裸抛
-  日志: lock / unlock / guard / shell 退出码 / 异常，文案正文不入日志
-  待办: 6 个工具逐一过商谈，确认后再写实现
+  日志: lock / unlock / guard / shell 异常，文案正文不入日志
+  待办: 首次真机装载后确认工具注册名与返回结构被宿主接受
 
 [模块] packages/logger.js
   职责: 提供分级日志与日志尾部读取
   输入: 级别 + 正文
   输出: 落盘行 + 可读尾行
-  依赖: Java 桥（java.io.File / FileOutputStream）；QuickJS 无 require('fs')
-  异常: 写盘失败降级为 console，不阻断业务
+  依赖: Tools.Files（read / write 追加 / move / deleteFile / info）；时间走 Java 桥 TimeZone
+  异常: 写盘失败静默吞掉，绝不阻断业务
   日志: 自身不再递归
-  待办: 轮转时机、时间格式、是否带调用上下文
 
 [模块] packages/state.js
   职责: 状态唯一真相源的持久化
   输入: 锁记录
   输出: 完整状态对象
-  依赖: Java 桥；logger
-  异常: 主文件坏 → 回退 .bak → 仍坏返回空状态并记 ERROR
-  日志: 读写与损坏回退必打点
-  待办: 同包重复锁覆盖/续期、迁移策略
+  依赖: Tools.Files；无 Java 桥
+  异常: 主文件坏 → 回退 .bak → 仍坏返回空状态（不抛）
+  日志: 本身不打日志，由 discipline 层的 logEvent 决定
 
 [模块] packages/shell.js
   职责: 所有 Android 命令的收口
-  输入: 命令或包名
-  输出: 原始输出 / 布尔结果 / 包名
+  输入: 命令 / 包名 / 弹窗正文
+  输出: { ok, output, exitCode, error } 或挂起状态
   依赖: Tools.System.shell(command)（实测 uid=2000，Shizuku 层，非 root）
-  异常: 超时与空输出要能区分；不能静默当成功
-  日志: 每条命令的退出码与耗时
-  待办: 返回结构确认、dumpsys 解析规则、前台包名取法
+  异常: 宿主抛错的错误对象带 .data，统一转 ok:false；空输出不当成功
+  日志: 不自己写日志，退出码交给调用方判断
 
 [模块] packages/rules.js
-  职责: 锁定准入的准入闸口
+  职责: 锁定准入与时长闸口
   输入: 包名 / 状态 / 时长
   输出: 布尔 / 收敛后的毫秒数 / 包名
   依赖: 无（纯逻辑）
   异常: 不抛，全部返回确定值
-  日志: 拒绝时记原因，供面板排查
-  待办: 硬拒前缀是否扩充（银行、政务、运营商）
 
 [模块] ui/lock_panel/index.ui.js
   职责: 面板：勾名单、看锁、手解、看日志
@@ -90,20 +85,20 @@ mln_discipline/
   依赖: ctx.UI / ctx.useState / ctx.callTool
   异常: 数据取不到时渲染空态，不白屏
   日志: 只记关键操作
-  待办: 布局与硬拒项展示形态
 
 [数据流]
-AI 调 lock_app(app, minutes, message)
-  → rules.resolvePackage 定包名 → rules.isHardDenied / isLockable 准入
-  → shell.suspendPackage 挂起并塞入自定义正文 → state.addLock 落盘
+AI 调 lock_app(app, seconds, message)
+  → rules.resolvePackage 定包名 → rules.isHardDenied / isLockable 准入 → rules.clampDuration 收敛
+  → shell.getSuspendState 看有没有被别人挂着 → state.addLock 写 pending
+  → shell.suspendPackage 挂起并塞入自定义正文 → state.patchLock 推进 locked
   → discipline.post_notice 发文案
-巡检（三源：前台钩子 / 工作流定时 / 工具调用时惰性）
-  → state.listActiveLocks → 逐包 shell.getSuspendState → 到期且已授权 → shell.unsuspendPackage → state.removeLock → 通知
+巡检（两源：前台钩子 / 工作流定时；AI 也可手动调 guard）
+  → 逐条锁 → shell.getSuspendState 单包读状态（读不到就跳过）→ 到期且仍挂起 → shell.unsuspendPackage → state.removeLock
 面板手动解
   → shell.unsuspendPackage → state.removeLock
 
 [依赖]
-宿主能力：Tools.System.shell / sendNotification / listApps
+宿主能力：Tools.System.shell / sendNotification；Tools.Files 读写文件
 宿主注册：ToolPkg.registerAppLifecycleHook / registerToolboxUiModule
 配置目录：ToolPkg.getConfigDir('mln_discipline')
 运行时：CommonJS（require / exports），无 npm 生态，无 fs
@@ -117,10 +112,11 @@ AI 调 lock_app(app, minutes, message)
 不做 force-stop 当主路径（用户可一键重开，不算锁）
 不做 root 专属能力（执行身份是 shell 不是 root）
 不内置解锁条件的语义判断（文案是 AI 写的，条件也由 AI 判断）
+不自动往正文里补时长（用户要的就是「想知道就来求我」）
 
 [验收]
 1. lock_app 锁第五人格，图标保留、点开被挡在「不能打开应用」+ 我们自己那句正文
-2. 到期后 guard 自动解，且不依赖 AI 主动调用
+2. 到期后 guard 能解，但前提是 Operit 回到前台或有定时任务触发——插件本身没有常驻进程
 3. 硬拒包（设置、桌面、Operit、Shizuku）任何路径都锁不上
 4. 未勾选可锁名单的 App 锁不上，且返回明确原因
 5. 人为损坏 state.json 后，插件仍能起来（回退 .bak 或空状态）
