@@ -36,20 +36,17 @@ const STATE_LABEL = {
 // ---------------------------------------------------------------------------
 
 /**
- * 把剩余秒数格式化成 h:mm:ss 或 mm:ss。
+ * 把剩余秒数直接按秒显示，不做 h:mm:ss 换算（90 天那种会变成 2160:00:00，太难读）。
  * @param {number} seconds - 剩余秒数
- * @returns {string} 可读文本
+ * @param {boolean} indefinite - 是否不限期
+ * @returns {string} 形如「1234 秒」或「不限期」
  */
 function remainText(seconds, indefinite) {
   if (indefinite) {
     return '不限期';
   }
   const total = Math.max(0, Math.floor(Number(seconds) || 0));
-  const h = Math.floor(total / 3600);
-  const m = Math.floor((total % 3600) / 60);
-  const s = total % 60;
-  const pad = (value) => (value < 10 ? '0' + value : String(value));
-  return h > 0 ? h + ':' + pad(m) + ':' + pad(s) : pad(m) + ':' + pad(s);
+  return total + ' 秒';
 }
 
 /**

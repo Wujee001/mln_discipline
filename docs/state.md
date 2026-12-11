@@ -12,13 +12,13 @@
 {
   "schema": 1,
   "updated_at": 1765000000000,
-  "lockable": ["com.tencent.mm", "com.tencent.mobileqq", "com.miHoYo.Yuanshen"],
+  "lockable": ["com.tencent.mm", "com.tencent.mobileqq", "com.netease.dwrg"],
   "locks": [
     {
       "id": "l_1765000000000",
-      "pkg": "com.miHoYo.Yuanshen",
-      "label": "原神",
-      "message": "说好三点半写作业，你玩到四点零八还问哥哥怎么收——那我现在收。",
+      "pkg": "com.netease.dwrg",
+      "label": "第五人格",
+      "message": "说好三点半改论文，你四局都打完了还问哥哥怎么收——那我现在收。",
       "created_at": 1765000000000,
       "until": 1765001800000
     }
@@ -30,7 +30,7 @@
 
 - `schema`：结构版本，改结构必须 +1，并在 `state.migrate` 里补一条迁移
 - `lockable`：用户在面板里勾过的「可锁名单」，空数组 = 一个都锁不了
-- `locks[].until`：**最早可解时间**；`null` 表示不限期（仍受 24 小时硬顶约束，实际按 `created_at + 24h` 算）
+- `locks[].until`：**最早可解时间**；`null` 表示不限期（仍受 90 天硬顶约束，实际按 `created_at + 90 天` 算）
 - `locks[].message`：解锁文案，由 AI 现写，**不入日志**
 
 # 锁记录生命周期
@@ -39,7 +39,7 @@
 待锁 → 已锁（pm suspend --dialogMessage）
         ├─ 到期：until 已过且已授权 → pm unsuspend → 移除记录
         ├─ 求饶：用户说「求你了」→ AI 调 unlock_app → pm unsuspend → 移除记录
-        ├─ 硬顶：不限期到 24h → 强制解除
+        ├─ 硬顶：不限期到 90 天 → 强制解除
         └─ 手动：面板点解 → pm unsuspend → 移除记录
 ```
 
@@ -53,9 +53,9 @@
 
 # 时长语义
 
-- `minutes >= 15`：定时任务能兜住，语义近似「到点自动解」
-- `minutes < 15`（如锁 5 分钟）：定时兜不住，只能靠前台钩子或惰性巡检；文案里要写「到点回来说句话就解」
-- `minutes = 0` 或不传：不限期，等用户求，最长 24 小时
+- `seconds >= 900`（15 分钟）：定时任务能兜住，语义近似「到点自动解」
+- `seconds < 900`（如锁 5 分钟）：定时兜不住，只能靠前台钩子或惰性巡检；文案里要写「到点回来说句话就解」
+- `seconds = 0` 或不传：不限期，等用户求，最长 90 天
 
 # 损坏与回退
 

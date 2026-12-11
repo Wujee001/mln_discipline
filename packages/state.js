@@ -243,7 +243,7 @@ async function writeState(dir, state) {
 
 /**
  * 列出所有未到期的锁记录。
- * until 为空表示不限期，按 created_at + 24 小时算；pending 也算在列表里（还没锁完）。
+ * until 为空表示不限期，按 created_at + 90 天算；pending 也算在列表里（还没锁完）。
  * @param {object} state - 状态对象
  * @param {number} [now] - 当前毫秒时间戳
  * @returns {object[]} 锁记录数组

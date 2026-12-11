@@ -24,8 +24,8 @@
         {
             "name": "lock_app",
             "description": {
-                "zh": "锁住一个 App。app 可以是包名或应用名；seconds 是锁多久（秒，30–86400），不传或不限期传 0；message 是解锁时展示给用户的文案，自己写。只能在用户已授权可锁的范围内生效。",
-                "en": "Lock an app. app can be a package name or an app label; seconds is duration in seconds (30-86400), omit or pass 0 for indefinite; message is the unlock message shown to the user."
+                "zh": "锁住一个 App。app 可以是包名或应用名；seconds 是锁多久（秒，30–7776000，即 90 天），不传或不限期传 0（按 90 天算）；message 是解锁时展示给用户的文案，自己写。只能在用户已授权可锁的范围内生效。",
+                "en": "Lock an app. app can be a package name or an app label; seconds is duration in seconds (30-7776000, i.e. 90 days), omit or pass 0 for indefinite (capped at 90 days); message is the unlock message shown to the user."
             },
             "parameters": [
                 {
@@ -36,7 +36,7 @@
                 },
                 {
                     "name": "seconds",
-                    "description": { "zh": "锁多少秒，最短 30、最长 86400；不限期传 0", "en": "Duration in seconds, min 30, max 86400; pass 0 for indefinite." },
+                    "description": { "zh": "锁多少秒，最短 30、最长 7776000（90 天）；不限期传 0", "en": "Duration in seconds, min 30, max 7776000 (90 days); pass 0 for indefinite." },
                     "type": "string",
                     "required": false
                 },
@@ -94,8 +94,8 @@
         {
             "name": "resolve_package",
             "description": {
-                "zh": "把一个模糊的 App 说法（如「原神」「微信」）解析成确定包名，并告知是否在可锁范围内。",
-                "en": "Resolve a fuzzy app name into a concrete package name and report whether it is lockable."
+                "zh": "把一个模糊的 App 说法（如「第五人格」「微信」）解析成确定包名，并告知是否在可锁范围内。",
+                "en": "Resolve a fuzzy app name (e.g. 'Identity V', 'WeChat') into a concrete package name and report whether it is lockable."
             },
             "parameters": [
                 {
@@ -201,13 +201,14 @@ const rules = require('./rules');
 /** 巡检去重窗口：这段时间内重复调用直接跳过。 */
 const GUARD_INTERVAL_MS = 5000;
 
-/** 一天毫秒数，用于「不限期 = 24 小时硬顶」的兜底。 */
-const DAY_MS = 24 * 60 * 60 * 1000;
+/** 不限期记录的兜底毫秒数，直接用规则层的硬顶（90 天），别在两处各写一遍。 */
+const INDEFINITE_MS = rules.MAX_LOCK_MS;
 
 /** resolve_package 候选列表最多返回条数，防止把几十个包塞进上下文。 */
 const MAX_CANDIDATES = 10;
 
-/** 通知标题缺省值，AI 没写标题时用它。 */
+/** 通知标题缺省值，AI 没写标题时用它。
+ *  语感参考：像被锁的人该听见的那种话——「说好三点半改论文，你倒先开了四局」。 */
 const DEFAULT_NOTICE_TITLE = '被我锁住了';
 
 /** 弹窗正文上限，超了截断加省略号，免得撑爆系统对话框布局。 */
@@ -521,7 +522,7 @@ async function list_locks() {
     const created = Number(lock.created_at) || 0;
     const rawUntil = lock.until === null || lock.until === undefined ? 0 : Number(lock.until);
     const indefinite = !rawUntil;
-    const until = indefinite ? created + DAY_MS : rawUntil;
+    const until = indefinite ? created + INDEFINITE_MS : rawUntil;
     const remaining = Math.max(0, Math.floor((until - now) / 1000));
     let phase = state.LOCK_STATUS.LOCKED;
     if (lock.status === state.LOCK_STATUS.PENDING) {
@@ -591,7 +592,7 @@ async function guard() {
   for (let i = 0; i < current.locks.length; i += 1) {
     const lock = current.locks[i];
     const pkg = lock.pkg;
-    const until = Number(lock.until) || (Number(lock.created_at) || 0) + DAY_MS;
+    const until = Number(lock.until) || (Number(lock.created_at) || 0) + INDEFINITE_MS;
     const expired = until <= now;
     const isPending = lock.status === state.LOCK_STATUS.PENDING;
 

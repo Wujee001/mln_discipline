@@ -43,7 +43,7 @@ packages/shell.js        | labelOf                   | 取应用显示名       
 packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | Promise<string>            | 已实现
 packages/rules.js        | isHardDenied              | 判断硬拒（精确 + 前缀）        | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 已实现
 packages/rules.js        | isLockable                | 判断可锁（硬拒 + 白名单）      | lock_app / resolve_package      | isHardDenied               | {state, pkg}               | boolean                    | 已实现
-packages/rules.js        | clampDuration             | 时长收敛到 30s–24h             | lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
+packages/rules.js        | clampDuration             | 时长收敛到 30s–90d（不限期=90d）| lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
 packages/rules.js        | resolvePackage            | 模糊匹配包名，歧义返回空串     | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 已实现
 packages/discipline.js   | set_lockable              | 加入/移出可锁名单                | AI 工具调用 / 面板              | rules.*, shell.listInstalledApps, state.* | {app, allow} | {ok, pkg, allow, lockable[]} | 已实现
 packages/discipline.js   | truthy                    | 宽松布尔解析                    | set_lockable                    | 无                         | {value}                    | boolean                    | 已实现
@@ -52,7 +52,7 @@ packages/discipline.js   | read_logs                 | 读日志尾部          
 packages/discipline.js   | onApplicationForeground  | 前台钩子：转手调 guard      | 宿主生命周期事件                | guard                      | 无                         | Promise<guard 结果>        | 已实现
 main.js                  | registerToolPkg           | 注册前台钩子与面板模块         | 宿主加载主脚本后调用            | ToolPkg.registerAppLifecycleHook / registerToolboxUiModule | {params} | {hook, panel} | 已实现
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板：锁/名单/日志/弹窗     | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 已实现
-ui/lock_panel/index.ui.js| remainText                | 剩余秒数格式化                 | Screen                          | 无                         | {seconds, indefinite}      | string                     | 已实现
+ui/lock_panel/index.ui.js| remainText                | 剩余秒数直接显示（不换算）     | Screen                          | 无                         | {seconds, indefinite}      | string                     | 已实现
 ui/lock_panel/index.ui.js| colorOf                   | 取主题色，缺省回退             | Screen                          | 无                         | {colors, name}             | 颜色值                     | 已实现
 
 统计：49 个函数，全部实现（有待真机验证）
