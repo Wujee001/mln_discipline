@@ -74,6 +74,22 @@ function Screen(ctx) {
   const UI = ctx.UI;
   const colors = ctx.MaterialTheme.colorScheme;
 
+  /**
+   * 本插件的子包名。宿主按「包名:工具名」寻址 ToolPkg 工具，传裸名会报 Tool not found。
+   * 面板运行时拿到的 packageName 是容器名 mln_discipline，不是子包名，所以这里只能自己写。
+   */
+  const SUBPACKAGE = 'discipline';
+
+  /**
+   * 调本插件工具，自动补子包前缀。
+   * @param {string} name - 工具名，不带前缀
+   * @param {object} [params] - 工具入参
+   * @returns {Promise<object>} 工具原始返回值
+   */
+  function call(name, params) {
+    return ctx.callTool(SUBPACKAGE + ':' + name, params || {});
+  }
+
   const [locks, setLocks] = ctx.useState('locks', []);
   const [apps, setApps] = ctx.useState('apps', []);
   const [logs, setLogs] = ctx.useState('logs', []);
@@ -89,13 +105,13 @@ function Screen(ctx) {
   async function refresh() {
     setBusy(true);
     try {
-      const lockResult = await ctx.callTool('list_locks', {});
+      const lockResult = await call('list_locks', {});
       setLocks(lockResult && Array.isArray(lockResult.locks) ? lockResult.locks : []);
     } catch (error) {
       ctx.showToast('读锁列表失败: ' + String(error && error.message ? error.message : error));
     }
     try {
-      const appResult = await ctx.callTool('list_apps', { limit: APP_LIMIT });
+      const appResult = await call('list_apps', { limit: APP_LIMIT });
       setApps(appResult && Array.isArray(appResult.apps) ? appResult.apps : []);
     } catch (error) {
       ctx.showToast('读应用列表失败: ' + String(error && error.message ? error.message : error));
@@ -110,7 +126,7 @@ function Screen(ctx) {
    */
   async function loadLogs() {
     try {
-      const logResult = await ctx.callTool('read_logs', { lines: LOG_LINES });
+      const logResult = await call('read_logs', { lines: LOG_LINES });
       setLogs(logResult && Array.isArray(logResult.lines) ? logResult.lines : []);
     } catch (error) {
       setLogs([]);
@@ -125,7 +141,7 @@ function Screen(ctx) {
   async function toggle(app) {
     const next = !app.lockable;
     try {
-      const result = await ctx.callTool('set_lockable', { app: app.pkg, allow: next ? 'true' : 'false' });
+      const result = await call('set_lockable', { app: app.pkg, allow: next ? 'true' : 'false' });
       if (!result || !result.ok) {
         ctx.showToast((result && result.message) || '没改成');
         return;
@@ -144,7 +160,7 @@ function Screen(ctx) {
   async function doUnlock(lock) {
     setDetail(null);
     try {
-      const result = await ctx.callTool('unlock_app', { app: lock.pkg });
+      const result = await call('unlock_app', { app: lock.pkg });
       ctx.showToast((result && result.message) || (result && result.ok ? '解开了' : '没解开'));
       await refresh();
     } catch (error) {
