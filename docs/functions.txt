@@ -1,6 +1,7 @@
 <!--
   函数清单
-  每行一个函数，标注调用关系，供逐函数商谈逻辑；状态：待定 / 已确认 / 已实现。
+  每行一条，标注调用关系，供逐函数商谈逻辑；状态：待定 / 已确认 / 已实现。
+  列出对外接口与关键内部函数，纯工具性小函数（路径拼接、补零等）不逐条列。
   作者：@Wujee001  创建日期：2026-12-11  版本：1.0.0  MIT License
 -->
 
@@ -13,7 +14,7 @@ packages/discipline.js   | guard                     | 巡检：解到期锁、�
 packages/discipline.js   | packageSet                | pm 输出解析成包名集合          | guard                           | shell.run                  | {command}                  | Promise<object|null>       | 已实现
 packages/discipline.js   | resolve_package           | 模糊说法解析包名并报可锁性     | AI 工具调用                     | rules.*, shell.listInstalledApps | {keyword}            | {ok, pkg, label, lockable, reason, candidates[]} | 已实现
 packages/discipline.js   | set_lockable              | 加入/移出可锁名单              | AI 工具调用 / 面板              | rules.*, shell.listInstalledApps, state.* | {app, allow} | {ok, pkg, allow, lockable[]} | 已实现
-packages/discipline.js   | list_apps                 | 列已装应用带可锁性/硬拒标记    | AI 工具调用 / 面板              | rules.*, shell.listInstalledApps, state.readState | {query, limit} | {ok, total, apps[]} | 已实现
+packages/discipline.js   | list_apps                 | 列已装应用带可锁性/硬拒标记    | AI 工具调用 / 面板              | rules.*, shell.listInstalledApps, shell.run（空名单探测）, state.readState | {query, limit} | {ok, total, apps[]} | 已实现
 packages/discipline.js   | read_logs                 | 读日志尾部                     | AI 工具调用 / 面板              | logger.logPath, logger.readTail | {lines}                | {ok, lines[]}              | 已实现
 packages/discipline.js   | post_notice               | 发通知文案                     | lock_app / unlock_app           | Tools.System.sendNotification | {message, title}     | {ok, code}                 | 已实现
 packages/discipline.js   | onApplicationForeground   | 前台钩子：转手调 guard         | 宿主生命周期事件                | guard                      | 无                         | Promise<guard 结果>        | 已实现
@@ -50,6 +51,7 @@ main.js                  | registerToolPkg           | 注册前台钩子与面�
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板：锁/名单/日志/弹窗     | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 已实现
 ui/lock_panel/index.ui.js| remainText                | 剩余秒数直接显示（不换算）      | Screen                          | 无                         | {seconds, indefinite}      | string                     | 已实现
 ui/lock_panel/index.ui.js| colorOf                   | 取主题色，缺省回退             | Screen                          | 无                         | {colors, name}             | 颜色值                     | 已实现
+ui/lock_panel/index.ui.js| unwrap                    | 拆宿主返回的 {success,data} / JSON 文本 | call                    | 无                         | {raw}                      | 拆包后的值                 | 已实现
 
-统计：45 个函数，全部实现（装载已验证；9 个工具与面板取数待逐项点验）
+统计：46 条，全部实现（装载、面板取数、lock_app → guard 到期解锁已真机验证；unlock_app 弹窗链路待逐项点验）
 待定清单：无

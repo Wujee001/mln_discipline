@@ -390,9 +390,12 @@ async function lock_app(params) {
   const now = Date.now();
   const until = now + durationMs;
   const covered = current.locks.some((lock) => lock.pkg === pkg);
-  const suspendState = await shell.getSuspendState(pkg);
-  // 已挂起 + 没有本插件记录，才是「接管外来挂起」；自己锁着再锁一次要走下面的续期
-  const alreadySuspended = suspendState.ok && suspendState.suspended && !covered;
+  // 已挂起 + 没有本插件记录，才是「接管外来挂起」；自己锁着再锁一次走下面的续期，不必查 dumpsys
+  let alreadySuspended = false;
+  if (!covered) {
+    const suspendState = await shell.getSuspendState(pkg);
+    alreadySuspended = suspendState.ok && suspendState.suspended;
+  }
 
   if (alreadySuspended) {
     await state.addLock(dir, {
@@ -828,6 +831,7 @@ async function resolve_package(params) {
 
 /**
  * 列出已装第三方应用，带可锁性与硬拒标记。
+ * 取不到任何应用时补探一次 pm，把真实原因写进日志（面板只会显示空名单，看不出是权限还是解析问题）。
  * @param {object} params - { query, limit }
  * @returns {Promise<object>} { ok, total, apps: [{pkg, label, lockable, hard_denied}] }
  */

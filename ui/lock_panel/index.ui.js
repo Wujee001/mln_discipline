@@ -3,7 +3,8 @@
 //
 // compose_dsl 界面：看当前锁、勾选可锁名单（带搜索）、手动解、看日志尾部。
 // 全部配色走 MaterialTheme token，跟随 Operit 的明暗主题；不自绘背景。
-// 数据一律通过 ctx.callTool 调本插件工具拿，不直接读文件。
+// 数据一律通过 ctx.callTool 调本插件工具拿，不直接读文件；
+// 宿主返回值可能套了一层 { success, data } 或 JSON 文本，统一走 unwrap 拆开再用。
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11

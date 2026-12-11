@@ -3,7 +3,7 @@
 //
 // 把 pm/dumpsys 等 Android 命令收口到一处，统一成功判定与错误描述。
 // 基于 Tools.System.shell(command)，实测执行身份 uid=2000(shell)，即 Shizuku/ADB 级别，非 root。
-// 被 discipline.js 与 guard 调用；本模块不含任何业务判断。
+// 只被 discipline.js（含其内部 guard）调用；本模块不含任何业务判断。
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11

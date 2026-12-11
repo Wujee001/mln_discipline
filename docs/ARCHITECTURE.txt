@@ -46,7 +46,8 @@ mln_discipline/
   异常: 一律返回 { ok:false, code, message }，不裸抛
   日志: lock / unlock / guard / shell 异常，文案正文不入日志
   已验证: 装载后 9 个工具注册成功；宿主按「子包:工具名」寻址（discipline:list_apps），
-          裸工具名会报 Tool not found，面板侧统一补前缀
+          裸工具名会报 Tool not found，面板侧统一补前缀；
+          真机跑通 set_lockable → lock_app 30s → guard 到期解锁 → 前台巡检
 
 [模块] packages/logger.js
   职责: 提供分级日志与日志尾部读取
@@ -83,7 +84,8 @@ mln_discipline/
   职责: 面板：勾名单、看锁、手解、看日志
   输入: ComposeDslContext
   输出: UI 树
-  依赖: ctx.UI / ctx.useState / ctx.callTool；调工具须带子包前缀（discipline:list_apps）
+  依赖: ctx.UI / ctx.useState / ctx.callTool；调工具须带子包前缀（discipline:list_apps）；
+        返回值可能是 { success, data } 信封或 JSON 文本，统一用 unwrap 拆开
   异常: 数据取不到时渲染空态，不白屏
   日志: 只记关键操作
 
