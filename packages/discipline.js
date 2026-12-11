@@ -6,7 +6,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.0.0
+// 版本：      1.1.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -126,17 +126,163 @@ const shell = require('./shell');
 const rules = require('./rules');
 
 // ---------------------------------------------------------------------------
+// 内部工具
+// ---------------------------------------------------------------------------
+
+/**
+ * 取本插件的配置目录，取不到返回空串。
+ * @returns {string} 目录绝对路径
+ */
+function configDir() {
+  try {
+    const dir = ToolPkg.getConfigDir('mln_discipline');
+    return typeof dir === 'string' ? dir : '';
+  } catch (error) {
+    return '';
+  }
+}
+
+/**
+ * 安全写日志：logger 还没落地时静默，绝不让日志把业务搞崩。
+ * @param {string} level - debug/info/warn/error
+ * @param {string} message - 日志正文（不含解锁文案原文）
+ * @returns {void}
+ */
+function logEvent(level, message) {
+  try {
+    const fn = logger[level] || logger.info;
+    if (typeof fn === 'function') {
+      fn(message);
+    }
+  } catch (error) {
+    // logger 未实现或写盘失败，忽略
+  }
+}
+
+/**
+ * 归一化字符串入参。
+ * @param {*} value - 任意输入
+ * @returns {string} 去空白后的字符串
+ */
+function text(value) {
+  return value === undefined || value === null ? '' : String(value).trim();
+}
+
+// ---------------------------------------------------------------------------
 // 公开工具函数（导出名必须与 METADATA 里的 tools[].name 一致）
 // ---------------------------------------------------------------------------
 
 /**
  * 锁住一个 App。
- * TODO: 待确认（准入检查顺序、重复锁的处理、锁成功后发哪条文案）。
- * @param {object} params - { app, minutes, message }
- * @returns {Promise<object>} { ok, pkg, until, message }
+ * 顺序固定：解析包名 → 准入 → 收敛时长 → 先写盘（pending/adopted）→ 执行 pm disable → 推进状态。
+ * 同包重复锁按覆盖处理；已禁用但无记录的外来锁按接管处理，不重复执行命令。
+ * @param {object} params - { app, seconds, message }
+ * @returns {Promise<object>} { ok, pkg, covered, adopted, until, remaining_seconds, code }
  */
 async function lock_app(params) {
-  throw new Error('TODO: lock_app 未实现');
+  const input = params || {};
+  const appText = text(input.app);
+  const message = text(input.message);
+
+  if (!appText) {
+    return { ok: false, code: 'EMPTY_APP', message: '没给 app' };
+  }
+  if (!message) {
+    return { ok: false, code: 'EMPTY_MESSAGE', message: '解锁文案不能为空，先把要说的那句话写出来' };
+  }
+
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  const current = await state.readState(dir);
+
+  // 看起来就是包名时先过硬拒，避免「锁设置」被当成解析失败而不是硬拒
+  if (appText.indexOf('.') > 0 && rules.isHardDenied(appText)) {
+    logEvent('warn', 'lock_app 被硬拒: ' + appText);
+    return { ok: false, code: 'HARD_DENIED', pkg: appText, message: '这个 App 在硬拒名单里，锁了会出事' };
+  }
+
+  const apps = await shell.listInstalledApps();
+  const pkg = rules.resolvePackage(apps, appText);
+  if (!pkg) {
+    return {
+      ok: false,
+      code: 'AMBIGUOUS',
+      message: '没能在已装应用里唯一确定这个 App，请给出包名',
+      candidates: apps.filter((item) => item.pkg.toLowerCase().indexOf(appText.toLowerCase()) >= 0).slice(0, 10)
+    };
+  }
+
+  if (rules.isHardDenied(pkg)) {
+    logEvent('warn', 'lock_app 被硬拒: ' + pkg);
+    return { ok: false, code: 'HARD_DENIED', pkg, message: '这个 App 在硬拒名单里，锁了会出事' };
+  }
+  if (!rules.isLockable(current, pkg)) {
+    logEvent('warn', 'lock_app 不在可锁名单: ' + pkg);
+    return { ok: false, code: 'NOT_IN_WHITELIST', pkg, message: '用户还没把它勾进可锁名单' };
+  }
+
+  const durationMs = rules.clampDuration(input.seconds);
+  const now = Date.now();
+  const until = now + durationMs;
+  const covered = current.locks.some((lock) => lock.pkg === pkg);
+  const alreadyDisabled = await shell.isPackageDisabled(pkg);
+
+  if (alreadyDisabled) {
+    const adopted = await state.addLock(dir, {
+      pkg,
+      label: appText,
+      message,
+      created_at: now,
+      until,
+      status: state.LOCK_STATUS.ADOPTED,
+      adopted: true
+    });
+    logEvent('warn', 'lock_app 接管外来禁用: ' + pkg);
+    await post_notice({ message, title: '已经锁着了' });
+    return {
+      ok: true,
+      pkg,
+      covered,
+      adopted: true,
+      until,
+      remaining_seconds: Math.floor(durationMs / 1000),
+      message: '它之前就被禁用了，没有本插件的记录，现已纳入管理'
+    };
+  }
+
+  await state.addLock(dir, {
+    pkg,
+    label: appText,
+    message,
+    created_at: now,
+    until,
+    status: state.LOCK_STATUS.PENDING,
+    adopted: false
+  });
+
+  const disabled = await shell.disablePackage(pkg);
+  if (!disabled.ok) {
+    await state.removeLock(dir, pkg);
+    logEvent('error', 'lock_app 执行失败并回滚: ' + pkg + ' | ' + disabled.error);
+    return { ok: false, code: 'SHELL_FAILED', pkg, message: disabled.error };
+  }
+
+  await state.patchLock(dir, pkg, { status: state.LOCK_STATUS.LOCKED });
+  logEvent('info', 'lock_app 成功: ' + pkg + ' | ' + Math.floor(durationMs / 1000) + 's');
+  await post_notice({ message, title: '锁住了' });
+
+  return {
+    ok: true,
+    pkg,
+    covered,
+    adopted: false,
+    until,
+    remaining_seconds: Math.floor(durationMs / 1000),
+    message: covered ? '之前就锁着，已按新的续上' : '锁住了'
+  };
 }
 
 /**
@@ -179,12 +325,25 @@ async function resolve_package(params) {
 
 /**
  * 发通知。
- * TODO: 待确认（是否包一层防刷屏节流）。
+ * 走 Tools.System.sendNotification；失败只返回 ok:false，不抛。
  * @param {object} params - { message, title }
- * @returns {Promise<object>} { ok }
+ * @returns {Promise<object>} { ok, code }
  */
 async function post_notice(params) {
-  throw new Error('TODO: post_notice 未实现');
+  const input = params || {};
+  const message = text(input.message);
+  if (!message) {
+    return { ok: false, code: 'EMPTY_MESSAGE' };
+  }
+  const title = text(input.title) || '戒断锁';
+  try {
+    await Tools.System.sendNotification(message, title);
+    logEvent('info', 'post_notice 已发送');
+    return { ok: true };
+  } catch (error) {
+    logEvent('error', 'post_notice 失败: ' + (error && error.message ? error.message : error));
+    return { ok: false, code: 'NOTIFY_FAILED' };
+  }
 }
 
 // ---------------------------------------------------------------------------

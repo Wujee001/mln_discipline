@@ -1,40 +1,47 @@
 <!--
   函数清单
   每行一个函数，标注调用关系，供逐函数商谈逻辑；状态：待定 / 已确认 / 已实现。
-  作者：@Wujee001  创建日期：2026-12-11  版本：1.0.0  MIT License
+  作者：@Wujee001  创建日期：2026-12-11  版本：1.1.0  MIT License
 -->
 
 文件                     | 函数                      | 用处                           | 调用者                          | 被调用             | 入参                       | 返回                       | 状态
-packages/discipline.js   | lock_app                  | 锁住一个 App                   | AI 工具调用                     | rules.*, shell.*, state.*  | {app, minutes, message}    | {ok, pkg, until, message}  | 待定
+packages/discipline.js   | lock_app                  | 锁住一个 App                   | AI 工具调用                     | rules.*, shell.*, state.*  | {app, seconds, message}    | {ok, pkg, covered, adopted, until, code} | 已实现
 packages/discipline.js   | unlock_app                | 解开一个 App 的锁              | AI 工具调用 / 面板              | shell.enablePackage, state.* | {app}                    | {ok, pkg}                  | 待定
 packages/discipline.js   | list_locks                | 列出当前所有锁                 | AI 工具调用 / 面板              | state.listActiveLocks      | 无                         | {locks[]}                  | 待定
-packages/discipline.js   | guard                     | 巡检：解到期锁、处理求饶请求   | main.onApplicationForeground / 工作流 / AI 工具调用 | state.*, shell.*, rules.* | 无               | {unlocked[], pending[]}    | 待定
+packages/discipline.js   | guard                     | 巡检：解到期锁、发现被绕过     | main.onApplicationForeground / 工作流 / AI 工具调用 | state.*, shell.*, rules.* | 无               | {unlocked[], breached[]}   | 待定
 packages/discipline.js   | resolve_package           | 模糊说法解析成包名并报可锁性   | AI 工具调用                     | rules.resolvePackage, shell.listInstalledApps | {keyword} | {pkg, lockable, candidates} | 待定
-packages/discipline.js   | post_notice               | 发通知文案                     | lock_app / unlock_app / guard   | Tools.System.sendNotification | {message, title}        | {ok}                       | 待定
+packages/discipline.js   | post_notice               | 发通知文案                     | lock_app / unlock_app / guard   | Tools.System.sendNotification | {message, title}        | {ok, code}                 | 已实现
+packages/discipline.js   | configDir                 | 取插件配置目录                 | lock_app 等                     | ToolPkg.getConfigDir       | 无                         | string                     | 已实现
+packages/discipline.js   | logEvent                  | 安全写日志，logger 没就静默    | 各工具函数                      | logger.*                   | {level, message}           | void                       | 已实现
+packages/discipline.js   | text                      | 入参归一化                     | 各工具函数                      | 无                         | {value}                    | string                     | 已实现
 packages/logger.js       | createLogger              | 造 logger 实例                 | discipline.js / 其他模块        | format, appendLine, rotateIfNeeded | {dir, level, console} | logger 对象        | 待定
 packages/logger.js       | format                    | 格式化一行日志                 | createLogger                    | 无                         | {level, message}           | string                     | 待定
-packages/logger.js       | rotateIfNeeded            | 超 256KB 轮转为 .log.1         | appendLine                      | Java 桥                    | {logPath}                  | boolean                    | 待定
-packages/logger.js       | appendLine                | 追加一行到日志文件             | createLogger 的实例方法         | rotateIfNeeded, Java 桥    | {logPath, line}            | void                       | 待定
-packages/logger.js       | readTail                  | 读日志尾部供面板显示           | 面板                           | Java 桥                    | {logPath, maxLines}        | string[]                   | 待定
-packages/state.js        | emptyState                | 造空状态                       | readState                       | 无                         | 无                         | {schema, locks[], lockable[]} | 待定
-packages/state.js        | readState                 | 读状态，坏则回退 .bak          | discipline.js / 面板            | migrate, emptyState        | {dir}                      | state                      | 待定
-packages/state.js        | writeState                | 原子写状态                     | addLock / removeLock            | Java 桥                    | {dir, state}               | void                       | 待定
-packages/state.js        | migrate                   | 旧 schema 迁移                 | readState                       | 无                         | {state}                    | state                      | 待定
-packages/state.js        | listActiveLocks           | 列未到期锁                     | guard / list_locks / 面板       | 无                         | {state, now}               | lock[]                     | 待定
-packages/state.js        | addLock                   | 新增锁记录并持久化             | lock_app                        | writeState                 | {dir, record}              | state                      | 待定
-packages/state.js        | removeLock                | 移除锁记录并持久化             | unlock_app / guard              | writeState                 | {dir, pkg}                 | state                      | 待定
-packages/shell.js        | run                       | 执行任意命令                   | 本模块内其他函数                | Tools.System.shell         | {command}                  | {ok,output,exitCode,error}              | 已实现
-packages/shell.js        | disablePackage            | pm disable-user 硬锁           | lock_app                        | run                        | {pkg}                      | {ok, output, error}         | 已实现
-packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}         | 已实现
-packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | boolean                    | 已实现
-packages/shell.js        | listInstalledApps         | 列已安装第三方应用             | 面板 / resolve_package          | run 或 Tools.System.listApps | 无                       | {pkg, label}[]             | 已实现
-packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | string                     | 已实现
-packages/rules.js        | isHardDenied              | 判断硬拒                     | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 已实现
+packages/logger.js       | rotateIfNeeded            | 超 256KB 轮转为 .log.1         | appendLine                      | Tools.Files                | {logPath}                  | Promise<boolean>           | 待定
+packages/logger.js       | appendLine                | 追加一行到日志文件             | createLogger 的实例方法         | rotateIfNeeded, Tools.Files | {logPath, line}           | Promise<void>              | 待定
+packages/logger.js       | readTail                  | 读日志尾部供面板显示           | 面板                           | Tools.Files                | {logPath, maxLines}        | Promise<string[]>          | 待定
+packages/state.js        | emptyState                | 造空状态                       | readState                       | 无                         | 无                         | state                      | 已实现
+packages/state.js        | readState                 | 读状态，坏则回退 .bak          | discipline.js / 面板            | migrate, emptyState        | {dir}                      | Promise<state>             | 已实现
+packages/state.js        | writeState                | 原子写：tmp → bak → 转正       | addLock / patchLock / removeLock / addBreach | Tools.Files    | {dir, state}               | Promise<state>             | 已实现
+packages/state.js        | migrate                   | 补齐字段 / 拒绝高版本 schema   | readState / writeState          | 无                         | {state}                    | state                      | 已实现
+packages/state.js        | listActiveLocks           | 列未到期锁（pending 也算）     | guard / list_locks / 面板       | 无                         | {state, now}               | lock[]                     | 已实现
+packages/state.js        | addLock                   | 新增锁记录，同包名覆盖         | lock_app                        | readState, writeState      | {dir, record}              | Promise<state>             | 已实现
+packages/state.js        | patchLock                 | 改锁记录字段（状态推进）       | lock_app / guard                | readState, writeState      | {dir, pkg, patch}          | Promise<state>             | 已实现
+packages/state.js        | removeLock                | 移除锁记录                     | lock_app 回滚 / unlock_app / guard | readState, writeState   | {dir, pkg}                 | Promise<state>             | 已实现
+packages/state.js        | addBreach                 | 追加违约记录，只留 50 条       | guard                           | readState, writeState      | {dir, entry}               | Promise<state>             | 已实现
+packages/shell.js        | run                       | 执行任意命令                   | 本模块内其他函数                | Tools.System.shell         | {command}                  | {ok,output,exitCode,error} | 已实现
+packages/shell.js        | disablePackage            | pm disable-user 硬锁           | lock_app                        | run                        | {pkg}                      | {ok, output, error}        | 已实现
+packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}        | 已实现
+packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | Promise<boolean>           | 已实现
+packages/shell.js        | listInstalledApps         | 列已安装第三方应用并补显示名   | 面板 / resolve_package          | run, labelOf, Java 桥      | 无                         | Promise<{pkg, label}[]>    | 已实现
+packages/shell.js        | labelOf                   | 取应用显示名                   | listInstalledApps               | Java 桥 PackageManager     | {pkg}                      | string                     | 已实现
+packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | Promise<string>            | 已实现
+packages/rules.js        | isHardDenied              | 判断硬拒（精确 + 前缀）        | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 已实现
 packages/rules.js        | isLockable                | 判断可锁（硬拒 + 白名单）      | lock_app / resolve_package      | isHardDenied               | {state, pkg}               | boolean                    | 已实现
-packages/rules.js        | clampDuration             | 时长收敛到 24h 内              | lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
-packages/rules.js        | resolvePackage            | 模糊匹配包名                   | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 已实现
+packages/rules.js        | clampDuration             | 时长收敛到 30s–24h             | lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
+packages/rules.js        | resolvePackage            | 模糊匹配包名，歧义返回空串     | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 已实现
 main.js                  | onApplicationForeground   | 前台事件触发巡检               | 宿主生命周期事件                | discipline.guard           | {event, eventPayload, pluginId} | Promise              | 待定
 main.js                  | register                  | 注册钩子与面板                 | 模块加载时自动执行              | ToolPkg.register*          | 无                         | void                       | 待定
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板                       | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 待定
 
-统计：26 个函数，已实现 10（rules 4 + shell 6），占位 16
+统计：32 个函数，已实现 24（rules 4 + shell 7 + state 9 + discipline 4），待定 8
+待定清单：unlock_app / list_locks / guard / resolve_package / logger 5 个 / main 2 个 / 面板 1 个

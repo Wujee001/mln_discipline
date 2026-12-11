@@ -166,8 +166,29 @@ async function isPackageDisabled(pkg) {
 }
 
 /**
+ * 取应用显示名，失败返回空串。
+ * 走 Java 桥的 PackageManager；pm list packages 本身不带应用名，只能这样补。
+ * @param {string} pkg - 包名
+ * @returns {string} 应用显示名
+ */
+function labelOf(pkg) {
+  try {
+    if (typeof Java === 'undefined' || !Java || typeof Java.getApplicationContext !== 'function') {
+      return '';
+    }
+    const context = Java.getApplicationContext();
+    const pm = context.getPackageManager();
+    const info = pm.getApplicationInfo(pkg, 0);
+    const label = pm.getApplicationLabel(info);
+    return label === null || label === undefined ? '' : String(label);
+  } catch (error) {
+    return '';
+  }
+}
+
+/**
  * 列出已安装的第三方应用。
- * 走 pm list packages -3；拿不到应用显示名，label 留空，由上层决定是否补。
+ * 走 pm list packages -3，再逐个补显示名；补不到就留空，不影响主流程。
  * @returns {Promise<object[]>} [{ pkg, label }]，失败返回空数组
  */
 async function listInstalledApps() {
@@ -184,7 +205,7 @@ async function listInstalledApps() {
     }
     const pkg = line.slice('package:'.length).trim();
     if (pkg) {
-      apps.push({ pkg, label: '' });
+      apps.push({ pkg, label: labelOf(pkg) });
     }
   }
   return apps;
