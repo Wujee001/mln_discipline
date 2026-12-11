@@ -23,18 +23,18 @@ packages/state.js        | migrate                   | 旧 schema 迁移        
 packages/state.js        | listActiveLocks           | 列未到期锁                     | guard / list_locks / 面板       | 无                         | {state, now}               | lock[]                     | 待定
 packages/state.js        | addLock                   | 新增锁记录并持久化             | lock_app                        | writeState                 | {dir, record}              | state                      | 待定
 packages/state.js        | removeLock                | 移除锁记录并持久化             | unlock_app / guard              | writeState                 | {dir, pkg}                 | state                      | 待定
-packages/shell.js        | run                       | 执行任意命令                   | 本模块内其他函数                | Tools.System.shell         | {command}                  | string/object              | 待定
-packages/shell.js        | disablePackage            | pm disable-user 硬锁           | lock_app                        | run                        | {pkg}                      | boolean                    | 待定
-packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | boolean                    | 待定
-packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | boolean                    | 待定
-packages/shell.js        | listInstalledApps         | 列已安装第三方应用             | 面板 / resolve_package          | run 或 Tools.System.listApps | 无                       | {pkg, label}[]             | 待定
-packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | string                     | 待定
-packages/rules.js        | isHardDenied              | 判断硬拒                     | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 待定
-packages/rules.js        | isLockable                | 判断可锁（硬拒 + 白名单）      | lock_app / resolve_package      | isHardDenied               | {state, pkg}               | boolean                    | 待定
-packages/rules.js        | clampDuration             | 时长收敛到 24h 内              | lock_app                        | 无                         | {minutes}                  | ms                         | 待定
-packages/rules.js        | resolvePackage            | 模糊匹配包名                   | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 待定
+packages/shell.js        | run                       | 执行任意命令                   | 本模块内其他函数                | Tools.System.shell         | {command}                  | {ok,output,exitCode,error}              | 已实现
+packages/shell.js        | disablePackage            | pm disable-user 硬锁           | lock_app                        | run                        | {pkg}                      | {ok, output, error}         | 已实现
+packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}         | 已实现
+packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | boolean                    | 已实现
+packages/shell.js        | listInstalledApps         | 列已安装第三方应用             | 面板 / resolve_package          | run 或 Tools.System.listApps | 无                       | {pkg, label}[]             | 已实现
+packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | string                     | 已实现
+packages/rules.js        | isHardDenied              | 判断硬拒                     | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 已实现
+packages/rules.js        | isLockable                | 判断可锁（硬拒 + 白名单）      | lock_app / resolve_package      | isHardDenied               | {state, pkg}               | boolean                    | 已实现
+packages/rules.js        | clampDuration             | 时长收敛到 24h 内              | lock_app                        | 无                         | {seconds}                  | ms                         | 已实现
+packages/rules.js        | resolvePackage            | 模糊匹配包名                   | resolve_package / lock_app      | 无                         | {apps, keyword}            | string                     | 已实现
 main.js                  | onApplicationForeground   | 前台事件触发巡检               | 宿主生命周期事件                | discipline.guard           | {event, eventPayload, pluginId} | Promise              | 待定
 main.js                  | register                  | 注册钩子与面板                 | 模块加载时自动执行              | ToolPkg.register*          | 无                         | void                       | 待定
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板                       | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 待定
 
-统计：26 个函数，全部空实现（0 个已实现）
+统计：26 个函数，已实现 10（rules 4 + shell 6），占位 16

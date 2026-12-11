@@ -24,8 +24,8 @@
         {
             "name": "lock_app",
             "description": {
-                "zh": "锁住一个 App。app 可以是包名或应用名；minutes 是锁多久（分钟，最长 1440），不传或不限期传 0；message 是解锁时展示给用户的文案，自己写。只能在用户已授权可锁的范围内生效。",
-                "en": "Lock an app. app can be a package name or an app label; minutes is duration in minutes (max 1440), omit or pass 0 for indefinite; message is the unlock message shown to the user."
+                "zh": "锁住一个 App。app 可以是包名或应用名；seconds 是锁多久（秒，30–86400），不传或不限期传 0；message 是解锁时展示给用户的文案，自己写。只能在用户已授权可锁的范围内生效。",
+                "en": "Lock an app. app can be a package name or an app label; seconds is duration in seconds (30-86400), omit or pass 0 for indefinite; message is the unlock message shown to the user."
             },
             "parameters": [
                 {
@@ -35,8 +35,8 @@
                     "required": true
                 },
                 {
-                    "name": "minutes",
-                    "description": { "zh": "锁多少分钟，最长 1440；不限期传 0", "en": "Duration in minutes, max 1440; pass 0 for indefinite." },
+                    "name": "seconds",
+                    "description": { "zh": "锁多少秒，最短 30、最长 86400；不限期传 0", "en": "Duration in seconds, min 30, max 86400; pass 0 for indefinite." },
                     "type": "string",
                     "required": false
                 },
