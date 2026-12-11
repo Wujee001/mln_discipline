@@ -6,7 +6,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.1.0
+// 版本：      1.2.1
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -51,8 +51,8 @@
         {
             "name": "unlock_app",
             "description": {
-                "zh": "解开一个 App 的锁，恢复可用。用户求过、或你判断可以放行时调用。",
-                "en": "Unlock an app and restore it. Call it when the user has asked, or when you decide to release."
+                "zh": "解开一个 App 的锁，恢复可用。用户求过、或你判断可以放行时调用。顺序是先 enable 再删记录。message 可选，是你放行时想说的那句话，不传则只说「XX 已经解开了」。",
+                "en": "Unlock an app and restore it. Call it when the user has asked, or when you decide to release. Enable first, then drop the record. message is optional text you want to say on release."
             },
             "parameters": [
                 {
@@ -60,22 +60,28 @@
                     "description": { "zh": "要解锁的 App，包名或应用名", "en": "Package name or app label to unlock." },
                     "type": "string",
                     "required": true
+                },
+                {
+                    "name": "message",
+                    "description": { "zh": "放行时想说的话，可不传", "en": "Optional message to send on release." },
+                    "type": "string",
+                    "required": false
                 }
             ]
         },
         {
             "name": "list_locks",
             "description": {
-                "zh": "列出当前所有锁：包名、解锁文案、剩余时间、是否不限期。",
-                "en": "List all active locks: package, message, remaining time, indefinite flag."
+                "zh": "列出当前所有锁：包名、应用名、解锁文案、状态（locked/pending/expired）、剩余秒数、是否不限期。同时返回最近 3 条违约记录，用来判断是不是用户自己把锁撬了。",
+                "en": "List all locks: package, label, message, state (locked/pending/expired), remaining seconds, indefinite flag. Also returns the latest 3 breaches so you can tell whether the user bypassed a lock."
             },
             "parameters": []
         },
         {
             "name": "guard",
             "description": {
-                "zh": "巡检：检查是否有到期的锁需要自动解，是否有用户的求饶请求待处理。由前台事件和定时工作流触发，也可以手动调用。",
-                "en": "Sweep: auto-unlock expired locks and process pending unlock requests. Triggered by foreground events and scheduled workflows, or called manually."
+                "zh": "巡检：解掉到期的锁，发现被手动绕开的锁并记一条违约。由前台事件和定时工作流触发，也可以手动调用。",
+                "en": "Sweep: release expired locks and record manual bypasses. Triggered by foreground events and scheduled workflows, or called manually."
             },
             "parameters": []
         },
@@ -126,8 +132,73 @@ const shell = require('./shell');
 const rules = require('./rules');
 
 // ---------------------------------------------------------------------------
-// 内部工具
+// 常量与内部工具
 // ---------------------------------------------------------------------------
+
+/** 巡检去重窗口：这段时间内重复调用直接跳过。 */
+const GUARD_INTERVAL_MS = 5000;
+
+/** 一天毫秒数，用于「不限期 = 24 小时硬顶」的兜底。 */
+const DAY_MS = 24 * 60 * 60 * 1000;
+
+/** resolve_package 候选列表最多返回条数，防止把几十个包塞进上下文。 */
+const MAX_CANDIDATES = 10;
+
+/**
+ * 在锁记录里认包：先精确包名，再精确应用名，最后模糊。
+ * @param {object[]} locks - 锁记录数组
+ * @param {string} keyword - 包名或应用名
+ * @returns {{lock: object|null, ambiguous: object[]|null}} 命中结果
+ */
+function matchLocked(locks, keyword) {
+  const needle = String(keyword || '').trim().toLowerCase();
+  if (!needle || !Array.isArray(locks)) {
+    return { lock: null, ambiguous: null };
+  }
+  const exactPkg = locks.filter((lock) => String(lock.pkg).toLowerCase() === needle);
+  if (exactPkg.length) {
+    return { lock: exactPkg[0], ambiguous: null };
+  }
+  const exactLabel = locks.filter((lock) => String(lock.label || '').toLowerCase() === needle);
+  if (exactLabel.length === 1) {
+    return { lock: exactLabel[0], ambiguous: null };
+  }
+  const fuzzy = locks.filter((lock) => {
+    const pkg = String(lock.pkg).toLowerCase();
+    const label = String(lock.label || '').toLowerCase();
+    return pkg.indexOf(needle) >= 0 || (label && label.indexOf(needle) >= 0);
+  });
+  if (fuzzy.length === 1) {
+    return { lock: fuzzy[0], ambiguous: null };
+  }
+  if (fuzzy.length > 1) {
+    return { lock: null, ambiguous: fuzzy };
+  }
+  return { lock: null, ambiguous: null };
+}
+
+/**
+ * 把 `pm list packages` 的输出跑成 { pkg: true } 集合，失败返回 null。
+ * @param {string} command - pm 命令
+ * @returns {Promise<object|null>} 包名集合
+ */
+async function packageSet(command) {
+  const result = await shell.run(command);
+  if (!result || !result.ok) {
+    return null;
+  }
+  const set = {};
+  String(result.output || '').split(/\r?\n/).forEach((line) => {
+    const trimmed = line.trim();
+    if (trimmed.indexOf('package:') === 0) {
+      const pkg = trimmed.slice(8).trim();
+      if (pkg) {
+        set[pkg] = true;
+      }
+    }
+  });
+  return set;
+}
 
 /**
  * 取本插件的配置目录，取不到返回空串。
@@ -287,40 +358,299 @@ async function lock_app(params) {
 
 /**
  * 解开一个 App 的锁。
- * TODO: 待确认（是否要求先匹配 message 里的解锁条件）。
- * @param {object} params - { app }
- * @returns {Promise<object>} { ok, pkg }
+ * 只在锁记录里认包 —— 没有记录就拒绝，避免变成万能 enable 绕穿硬拒名单。
+ * 顺序与 lock_app 相反：先 pm enable，成功后再删记录；失败保留记录等下次重试。
+ * @param {object} params - { app, message }
+ * @returns {Promise<object>} { ok, pkg, code, message }
  */
 async function unlock_app(params) {
-  throw new Error('TODO: unlock_app 未实现');
+  const input = params || {};
+  const appText = text(input.app);
+  const custom = text(input.message);
+
+  if (!appText) {
+    return { ok: false, code: 'EMPTY_APP', message: '没给 app' };
+  }
+
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  const current = await state.readState(dir);
+  const hit = matchLocked(current.locks, appText);
+  if (hit.ambiguous) {
+    return {
+      ok: false,
+      code: 'AMBIGUOUS',
+      message: '锁着的 App 里有多个对得上，请给出包名',
+      candidates: hit.ambiguous.map((lock) => ({ pkg: lock.pkg, label: lock.label || '' }))
+    };
+  }
+  if (!hit.lock) {
+    return {
+      ok: false,
+      code: 'NOT_LOCKED',
+      message: '当前没有它的锁记录，什么都没改（不顺手解开没记录的禁用包）'
+    };
+  }
+
+  const lock = hit.lock;
+  const pkg = lock.pkg;
+  const label = lock.label || pkg;
+
+  const result = await shell.enablePackage(pkg);
+  if (!result.ok) {
+    if (String(result.error || '').toLowerCase().indexOf('not installed') >= 0) {
+      await state.removeLock(dir, pkg);
+      logEvent('warn', 'unlock_app 目标已卸载，记录作废: ' + pkg);
+      return { ok: true, pkg, code: 'NOT_INSTALLED', message: label + ' 已经不在这台机器上了，记录已清掉' };
+    }
+    logEvent('error', 'unlock_app 失败，记录保留: ' + pkg + ' | ' + result.error);
+    return { ok: false, code: 'SHELL_FAILED', pkg, message: result.error };
+  }
+
+  await state.removeLock(dir, pkg);
+  logEvent('info', 'unlock_app 成功: ' + pkg);
+  await post_notice({ message: custom || label + ' 已经解开了', title: '解开了' });
+
+  return { ok: true, pkg, code: 'UNLOCKED', message: custom || label + ' 已经解开了' };
 }
 
 /**
  * 列出当前所有锁。
- * TODO: 待确认（剩余时间用毫秒还是可读文本）。
- * @returns {Promise<object>} { locks: object[] }
+ * 全量返回、不过滤过期：过期的标 expired，好让 AI 知道「该解了但还没跑 guard」。
+ * 另外带最近 3 条违约记录，AI 一调就知道锁是被谁弄没的。
+ * @returns {Promise<object>} { ok, count, locks, recent_breaches }
  */
-async function list_locks(params) {
-  throw new Error('TODO: list_locks 未实现');
+async function list_locks() {
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  const now = Date.now();
+  const current = await state.readState(dir);
+  const locks = current.locks.map((lock) => {
+    const created = Number(lock.created_at) || 0;
+    const rawUntil = lock.until === null || lock.until === undefined ? 0 : Number(lock.until);
+    const indefinite = !rawUntil;
+    const until = indefinite ? created + DAY_MS : rawUntil;
+    const remaining = Math.max(0, Math.floor((until - now) / 1000));
+    let phase = state.LOCK_STATUS.LOCKED;
+    if (lock.status === state.LOCK_STATUS.PENDING) {
+      phase = state.LOCK_STATUS.PENDING;
+    } else if (until <= now) {
+      phase = 'expired';
+    }
+    return {
+      pkg: lock.pkg,
+      label: lock.label || '',
+      message: lock.message || '',
+      state: phase,
+      indefinite,
+      adopted: lock.adopted === true,
+      until,
+      remaining_seconds: remaining
+    };
+  });
+
+  locks.sort((a, b) => a.until - b.until);
+
+  const breaches = Array.isArray(current.breaches) ? current.breaches : [];
+  const recent = breaches.slice(Math.max(0, breaches.length - 3)).map((item) => ({
+    pkg: item.pkg,
+    at: item.at,
+    type: item.type || 'manual_bypass'
+  }));
+
+  logEvent('info', 'list_locks: ' + locks.length + ' 条锁');
+  return { ok: true, count: locks.length, locks, recent_breaches: recent };
 }
 
 /**
- * 巡检一次：解到期锁，处理待处理的求饶请求。
- * TODO: 待确认（被任一触发源调用时的并发去重方式）。
- * @returns {Promise<object>} { unlocked: string[], pending: string[] }
+ * 巡检一次。
+ * 顺序：去重 → 取一次包状态 → 收拾 pending → 解到期 → 抓绕过 → 合并写盘一次。
+ * 全程静默，不发任何通知。
+ * @returns {Promise<object>} { ok, skipped, unlocked, breached, dropped, fixed }
  */
-async function guard(params) {
-  throw new Error('TODO: guard 未实现');
+async function guard() {
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  const now = Date.now();
+  const current = await state.readState(dir);
+
+  // 去重：三个触发源可能几乎同时进来，5 秒内只干一次
+  if (now - (Number(current.guard_at) || 0) < GUARD_INTERVAL_MS) {
+    return { ok: true, skipped: true, unlocked: [], breached: [], dropped: [], fixed: [] };
+  }
+
+  const installed = await packageSet('pm list packages');
+  const disabled = await packageSet('pm list packages -d');
+  if (!installed || !disabled) {
+    // 取不到包状态就什么都别动，免得把好好的锁误判成被绕过
+    return { ok: false, code: 'SHELL_FAILED', message: '取不到已安装/已禁用包列表' };
+  }
+
+  const unlocked = [];
+  const breached = [];
+  const dropped = [];
+  const fixed = [];
+  const kept = [];
+
+  for (let i = 0; i < current.locks.length; i += 1) {
+    const lock = current.locks[i];
+    const pkg = lock.pkg;
+    const isDisabled = disabled[pkg] === true;
+    const isInstalled = installed[pkg] === true;
+    const until = Number(lock.until) || (Number(lock.created_at) || 0) + DAY_MS;
+    const expired = until <= now;
+
+    // ① 上次崩在 pm 中途的 pending：按实际状态补账
+    if (lock.status === state.LOCK_STATUS.PENDING) {
+      if (isDisabled) {
+        lock.status = state.LOCK_STATUS.LOCKED;
+        fixed.push(pkg);
+        kept.push(lock);
+      } else {
+        dropped.push(pkg);
+      }
+      continue;
+    }
+
+    // ② 包没了：记录作废，不算违约
+    if (!isInstalled) {
+      dropped.push(pkg);
+      continue;
+    }
+
+    // ③ 还禁着且到期：解开，静默
+    if (isDisabled && expired) {
+      const result = await shell.enablePackage(pkg);
+      if (result.ok) {
+        unlocked.push(pkg);
+        logEvent('info', 'guard 到期解锁: ' + pkg);
+      } else {
+        kept.push(lock);
+        logEvent('error', 'guard 解锁失败，保留记录: ' + pkg + ' | ' + result.error);
+      }
+      continue;
+    }
+
+    // ④ 没禁也没到期：被手动绕过了
+    if (!isDisabled && !expired) {
+      breached.push(pkg);
+      logEvent('warn', 'guard 发现绕过: ' + pkg);
+      continue;
+    }
+
+    // ⑤ 没禁但已过期：可能是自己上次解了没来得及删记录，静默清掉
+    if (!isDisabled && expired) {
+      dropped.push(pkg);
+      continue;
+    }
+
+    kept.push(lock);
+  }
+
+  current.locks = kept;
+  current.guard_at = now;
+  if (breached.length) {
+    const list = current.breaches.slice();
+    for (let i = 0; i < breached.length; i += 1) {
+      list.push({ pkg: breached[i], at: now, type: 'manual_bypass' });
+    }
+    current.breaches = list.slice(Math.max(0, list.length - state.MAX_BREACHES));
+  }
+  await state.writeState(dir, current);
+
+  return { ok: true, skipped: false, unlocked, breached, dropped, fixed };
 }
 
 /**
- * 解析包名并返回可锁性。
- * TODO: 待确认（多候选时的返回形态：只返回首个还是列全部）。
+ * 把模糊的 App 说法解析成包名，并报可锁性。只读，不改任何状态。
+ * 包名形态直接判定；其余走已装列表模糊匹配，多命中只回候选（最多 10 条，控制 token）。
  * @param {object} params - { keyword }
- * @returns {Promise<object>} { pkg, lockable, candidates }
+ * @returns {Promise<object>} { ok, pkg, label, lockable, reason, candidates }
  */
 async function resolve_package(params) {
-  throw new Error('TODO: resolve_package 未实现');
+  const input = params || {};
+  const keyword = text(input.keyword);
+  if (!keyword) {
+    return { ok: false, code: 'EMPTY_KEYWORD', message: '没给 keyword' };
+  }
+
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  const current = await state.readState(dir);
+  const apps = await shell.listInstalledApps();
+  const lower = keyword.toLowerCase();
+  const looksLikePkg = /^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(keyword);
+
+  // 包名形态：先判硬拒，再确认装没装
+  if (looksLikePkg) {
+    if (rules.isHardDenied(keyword)) {
+      return { ok: true, pkg: keyword, label: '', lockable: false, reason: 'hard_denied', candidates: [], message: '这个包在硬拒名单里，不能锁' };
+    }
+    const installed = apps.some((app) => app.pkg === keyword);
+    if (!installed) {
+      return { ok: true, pkg: keyword, label: '', lockable: false, reason: 'not_installed', candidates: [], message: '这台机器上没找到这个包' };
+    }
+    const lockable = rules.isLockable(current, keyword);
+    return {
+      ok: true,
+      pkg: keyword,
+      label: (apps.find((app) => app.pkg === keyword) || {}).label || '',
+      lockable,
+      reason: lockable ? 'ok' : 'not_in_whitelist',
+      candidates: [],
+      message: lockable ? '可以锁' : '它不在可锁名单里，得先在面板勾上'
+    };
+  }
+
+  const hits = apps.filter((app) => app.pkg.toLowerCase().indexOf(lower) >= 0 || String(app.label || '').toLowerCase().indexOf(lower) >= 0);
+  if (!hits.length) {
+    return { ok: false, code: 'NOT_FOUND', pkg: '', lockable: false, reason: 'not_installed', candidates: [], message: '已装应用里没有对得上的' };
+  }
+
+  const candidates = hits.slice(0, MAX_CANDIDATES).map((app) => ({
+    pkg: app.pkg,
+    label: app.label || '',
+    lockable: rules.isLockable(current, app.pkg),
+    hard_denied: rules.isHardDenied(app.pkg)
+  }));
+
+  if (hits.length === 1) {
+    const only = hits[0];
+    const hard = rules.isHardDenied(only.pkg);
+    const lockable = rules.isLockable(current, only.pkg);
+    return {
+      ok: true,
+      pkg: only.pkg,
+      label: only.label || '',
+      lockable,
+      reason: hard ? 'hard_denied' : (lockable ? 'ok' : 'not_in_whitelist'),
+      candidates,
+      message: hard ? '它在硬拒名单里，不能锁' : (lockable ? '可以锁' : '它不在可锁名单里，得先在面板勾上')
+    };
+  }
+
+  const more = hits.length > MAX_CANDIDATES ? '，只列前 ' + MAX_CANDIDATES + ' 个' : '';
+  return {
+    ok: true,
+    pkg: '',
+    label: '',
+    lockable: false,
+    reason: 'ambiguous',
+    candidates,
+    message: '有 ' + hits.length + ' 个对得上' + more + '，请挑一个或直接给包名'
+  };
 }
 
 /**

@@ -7,12 +7,23 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.1.0
+// 版本：      1.2.0
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
 
 'use strict';
+
+// ---------------------------------------------------------------------------
+// 常量
+// ---------------------------------------------------------------------------
+
+/** 已装应用列表的缓存有效期，只存内存、不落盘，进程重启即失效。 */
+const CACHE_TTL_MS = 60 * 1000;
+
+/** 已装应用缓存。 */
+let cachedApps = null;
+let cachedAt = 0;
 
 // ---------------------------------------------------------------------------
 // 内部工具
@@ -189,9 +200,13 @@ function labelOf(pkg) {
 /**
  * 列出已安装的第三方应用。
  * 走 pm list packages -3，再逐个补显示名；补不到就留空，不影响主流程。
+ * 结果在进程内缓存 CACHE_TTL_MS，连续调用不再重复查 PackageManager。
  * @returns {Promise<object[]>} [{ pkg, label }]，失败返回空数组
  */
 async function listInstalledApps() {
+  if (cachedApps && Date.now() - cachedAt < CACHE_TTL_MS) {
+    return cachedApps;
+  }
   const result = await run('pm list packages -3');
   if (!result.ok) {
     return [];
@@ -208,7 +223,18 @@ async function listInstalledApps() {
       apps.push({ pkg, label: labelOf(pkg) });
     }
   }
+  cachedApps = apps;
+  cachedAt = Date.now();
   return apps;
+}
+
+/**
+ * 丢弃已装应用缓存，装/卸应用后需要立刻生效时调用。
+ * @returns {void}
+ */
+function clearAppCache() {
+  cachedApps = null;
+  cachedAt = 0;
 }
 
 /**
@@ -235,4 +261,5 @@ exports.disablePackage = disablePackage;
 exports.enablePackage = enablePackage;
 exports.isPackageDisabled = isPackageDisabled;
 exports.listInstalledApps = listInstalledApps;
+exports.clearAppCache = clearAppCache;
 exports.currentForegroundPackage = currentForegroundPackage;

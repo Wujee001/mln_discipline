@@ -1,15 +1,17 @@
 <!--
   函数清单
   每行一个函数，标注调用关系，供逐函数商谈逻辑；状态：待定 / 已确认 / 已实现。
-  作者：@Wujee001  创建日期：2026-12-11  版本：1.1.0  MIT License
+  作者：@Wujee001  创建日期：2026-12-11  版本：1.1.4  MIT License
 -->
 
 文件                     | 函数                      | 用处                           | 调用者                          | 被调用             | 入参                       | 返回                       | 状态
 packages/discipline.js   | lock_app                  | 锁住一个 App                   | AI 工具调用                     | rules.*, shell.*, state.*  | {app, seconds, message}    | {ok, pkg, covered, adopted, until, code} | 已实现
-packages/discipline.js   | unlock_app                | 解开一个 App 的锁              | AI 工具调用 / 面板              | shell.enablePackage, state.* | {app}                    | {ok, pkg}                  | 待定
-packages/discipline.js   | list_locks                | 列出当前所有锁                 | AI 工具调用 / 面板              | state.listActiveLocks      | 无                         | {locks[]}                  | 待定
-packages/discipline.js   | guard                     | 巡检：解到期锁、发现被绕过     | main.onApplicationForeground / 工作流 / AI 工具调用 | state.*, shell.*, rules.* | 无               | {unlocked[], breached[]}   | 待定
-packages/discipline.js   | resolve_package           | 模糊说法解析成包名并报可锁性   | AI 工具调用                     | rules.resolvePackage, shell.listInstalledApps | {keyword} | {pkg, lockable, candidates} | 待定
+packages/discipline.js   | unlock_app                | 解开一个 App 的锁              | AI 工具调用 / 面板              | matchLocked, shell.enablePackage, state.removeLock | {app, message}  | {ok, pkg, code, message}    | 已实现
+packages/discipline.js   | matchLocked               | 在锁记录里认包（精确/模糊/歧义） | unlock_app                      | 无                         | {locks, keyword}           | {lock, ambiguous}          | 已实现
+packages/discipline.js   | list_locks                | 列出所有锁 + 最近 3 条违约    | AI 工具调用 / 面板              | state.readState            | 无                         | {ok, count, locks[], recent_breaches[]} | 已实现
+packages/discipline.js   | guard                     | 巡检：解到期锁、发现被绕过     | main.onApplicationForeground / 工作流 / AI 工具调用 | state.*, shell.* | 无               | {ok, skipped, unlocked[], breached[], dropped[], fixed[]} | 已实现
+packages/discipline.js   | packageSet                | pm 输出解析成包名集合          | guard                           | shell.run                  | {command}                  | Promise<object|null>       | 已实现
+packages/discipline.js   | resolve_package           | 模糊说法解析包名并报可锁性     | AI 工具调用                     | rules.*, shell.listInstalledApps | {keyword}            | {ok, pkg, label, lockable, reason, candidates[]} | 已实现
 packages/discipline.js   | post_notice               | 发通知文案                     | lock_app / unlock_app / guard   | Tools.System.sendNotification | {message, title}        | {ok, code}                 | 已实现
 packages/discipline.js   | configDir                 | 取插件配置目录                 | lock_app 等                     | ToolPkg.getConfigDir       | 无                         | string                     | 已实现
 packages/discipline.js   | logEvent                  | 安全写日志，logger 没就静默    | 各工具函数                      | logger.*                   | {level, message}           | void                       | 已实现
@@ -33,6 +35,7 @@ packages/shell.js        | disablePackage            | pm disable-user 硬锁   
 packages/shell.js        | enablePackage             | pm enable 解锁                 | unlock_app / guard              | run                        | {pkg}                      | {ok, output, error}        | 已实现
 packages/shell.js        | isPackageDisabled         | 查包是否已禁用                 | guard / 面板                    | run                        | {pkg}                      | Promise<boolean>           | 已实现
 packages/shell.js        | listInstalledApps         | 列已安装第三方应用并补显示名   | 面板 / resolve_package          | run, labelOf, Java 桥      | 无                         | Promise<{pkg, label}[]>    | 已实现
+packages/shell.js        | clearAppCache             | 丢弃已装应用缓存               | 面板（装/卸后刷新）             | 无                         | 无                         | void                       | 已实现
 packages/shell.js        | labelOf                   | 取应用显示名                   | listInstalledApps               | Java 桥 PackageManager     | {pkg}                      | string                     | 已实现
 packages/shell.js        | currentForegroundPackage  | 取前台包名                     | guard                           | run                        | 无                         | Promise<string>            | 已实现
 packages/rules.js        | isHardDenied              | 判断硬拒（精确 + 前缀）        | isLockable / lock_app           | 无                         | {pkg}                      | boolean                    | 已实现
@@ -43,5 +46,5 @@ main.js                  | onApplicationForeground   | 前台事件触发巡检 
 main.js                  | register                  | 注册钩子与面板                 | 模块加载时自动执行              | ToolPkg.register*          | 无                         | void                       | 待定
 ui/lock_panel/index.ui.js| Screen                    | 渲染面板                       | 宿主 compose_dsl 渲染循环       | ctx.callTool               | {ctx}                      | UI 树                      | 待定
 
-统计：32 个函数，已实现 24（rules 4 + shell 7 + state 9 + discipline 4），待定 8
-待定清单：unlock_app / list_locks / guard / resolve_package / logger 5 个 / main 2 个 / 面板 1 个
+统计：35 个函数，已实现 31（rules 4 + shell 8 + state 9 + discipline 10），待定 4
+待定清单：logger 5 个 / main 2 个 / 面板 1 个

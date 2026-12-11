@@ -7,7 +7,7 @@
 //
 // 作者：      @Wujee001
 // 创建日期：  2026-12-11
-// 版本：      1.1.0
+// 版本：      1.1.1
 //
 // 许可证：MIT License, Copyright (c) 2026 Wujee001
 // ============================================================================
@@ -153,6 +153,7 @@ function emptyState() {
   return {
     schema: SCHEMA_VERSION,
     updated_at: Date.now(),
+    guard_at: 0,
     lockable: [],
     locks: [],
     breaches: []
@@ -176,6 +177,7 @@ function migrate(state) {
   const next = {
     schema: SCHEMA_VERSION,
     updated_at: Number(state.updated_at) || Date.now(),
+    guard_at: Number(state.guard_at) || 0,
     lockable: Array.isArray(state.lockable) ? state.lockable.filter((p) => typeof p === 'string' && p.trim()) : [],
     locks: Array.isArray(state.locks) ? state.locks.filter((l) => l && typeof l.pkg === 'string' && l.pkg.trim()) : [],
     breaches: Array.isArray(state.breaches) ? state.breaches.filter((b) => b && typeof b.pkg === 'string') : []
