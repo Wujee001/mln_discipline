@@ -1,7 +1,7 @@
 // ============================================================================
 // 插件主入口
 //
-// 只做注册：把前台巡检钩子与「戒断锁」面板挂到 Operit 上。
+// 只做注册：把前台巡检钩子与「锁应用」面板挂到 Operit 上。
 // 宿主加载本文件后调用 registerToolPkg；业务逻辑一律在 packages/ 里，本文件不写判断。
 //
 // 作者：      @Wujee001
@@ -58,7 +58,7 @@ function registerToolPkg(params) {
       id: PANEL_ID,
       runtime: 'compose_dsl',
       screen: PANEL_SCREEN,
-      title: { zh: '戒断锁', en: 'Discipline Lock' }
+      title: { zh: '锁应用', en: 'App Lock' }
     });
     report.panel = true;
     logger.info('已注册面板模块');

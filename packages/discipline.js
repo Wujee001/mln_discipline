@@ -13,7 +13,7 @@
 /* METADATA
 {
     "name": "discipline",
-    "display_name": { "zh": "戒断锁", "en": "Discipline Lock" },
+    "display_name": { "zh": "锁应用", "en": "App Lock" },
     "description": {
         "zh": "应用锁工具集。可以锁住指定 App、设定解锁时间或要求用户回来求，弹窗文案由自己写。硬锁走 pm disable-user，需要 Shizuku/ADB 权限。",
         "en": "App lock toolkit. Lock an app, set an unlock time or require the user to come back and ask, with a custom message. Hard lock via pm disable-user; requires Shizuku/ADB."
@@ -45,6 +45,12 @@
                     "description": { "zh": "解锁文案，例如「回来 operit 求我啊」", "en": "Unlock message, e.g. 'come back and beg me'." },
                     "type": "string",
                     "required": true
+                },
+                {
+                    "name": "title",
+                    "description": { "zh": "通知标题行，你自己写一句，例如「被我锁起来了」；不传默认「被我锁住了」", "en": "Notification title line, e.g. 'Locked up by me'; defaults to a fixed sentence." },
+                    "type": "string",
+                    "required": false
                 }
             ]
         },
@@ -101,6 +107,63 @@
             ]
         },
         {
+            "name": "set_lockable",
+            "description": {
+                "zh": "把某个 App 加入或移出可锁名单。allow 为 true 表示允许锁它，false 表示不再允许。硬拒名单里的 App 一律加不进去。",
+                "en": "Add an app to, or remove it from, the lockable list. allow=true permits locking it, false revokes. Hard-denied apps are always rejected."
+            },
+            "parameters": [
+                {
+                    "name": "app",
+                    "description": { "zh": "App 名称或包名", "en": "App label or package name." },
+                    "type": "string",
+                    "required": true
+                },
+                {
+                    "name": "allow",
+                    "description": { "zh": "true 加进可锁名单，false 移出", "en": "true to allow locking, false to revoke." },
+                    "type": "string",
+                    "required": true
+                }
+            ]
+        },
+        {
+            "name": "list_apps",
+            "description": {
+                "zh": "列出已装第三方应用，带可锁性与硬拒标记。面板用它渲染勾选名单；query 可按应用名或包名过滤，limit 默认 30、最多 300。",
+                "en": "List installed third-party apps with lockable / hard-denied flags. query filters by label or package, limit defaults to 30 (max 300)."
+            },
+            "parameters": [
+                {
+                    "name": "query",
+                    "description": { "zh": "过滤词，可不传", "en": "Filter text, optional." },
+                    "type": "string",
+                    "required": false
+                },
+                {
+                    "name": "limit",
+                    "description": { "zh": "最多返回几条，默认 30", "en": "Max rows, default 30." },
+                    "type": "string",
+                    "required": false
+                }
+            ]
+        },
+        {
+            "name": "read_logs",
+            "description": {
+                "zh": "读插件日志尾部若干行，默认 50 行。面板用它显示运行记录，你也可以用它自查上次发生了什么。",
+                "en": "Read the tail of the plugin log, 50 lines by default."
+            },
+            "parameters": [
+                {
+                    "name": "lines",
+                    "description": { "zh": "要几行，默认 50，最多 200", "en": "Line count, default 50, max 200." },
+                    "type": "string",
+                    "required": false
+                }
+            ]
+        },
+        {
             "name": "post_notice",
             "description": {
                 "zh": "发一条通知到通知栏，用于在不锁屏时传达文案。锁定/解锁的主要提示走这里。",
@@ -143,6 +206,9 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /** resolve_package 候选列表最多返回条数，防止把几十个包塞进上下文。 */
 const MAX_CANDIDATES = 10;
+
+/** 通知标题缺省值，AI 没写标题时用它。 */
+const DEFAULT_NOTICE_TITLE = '被我锁住了';
 
 /**
  * 在锁记录里认包：先精确包名，再精确应用名，最后模糊。
@@ -254,6 +320,7 @@ async function lock_app(params) {
   const input = params || {};
   const appText = text(input.app);
   const message = text(input.message);
+  const noticeTitle = text(input.title) || DEFAULT_NOTICE_TITLE;
 
   if (!appText) {
     return { ok: false, code: 'EMPTY_APP', message: '没给 app' };
@@ -305,6 +372,7 @@ async function lock_app(params) {
     const adopted = await state.addLock(dir, {
       pkg,
       label: appText,
+      title: noticeTitle,
       message,
       created_at: now,
       until,
@@ -312,7 +380,7 @@ async function lock_app(params) {
       adopted: true
     });
     logEvent('warn', 'lock_app 接管外来禁用: ' + pkg);
-    await post_notice({ message, title: '已经锁着了' });
+    await post_notice({ message, title: noticeTitle });
     return {
       ok: true,
       pkg,
@@ -327,6 +395,7 @@ async function lock_app(params) {
   await state.addLock(dir, {
     pkg,
     label: appText,
+    title: noticeTitle,
     message,
     created_at: now,
     until,
@@ -343,7 +412,7 @@ async function lock_app(params) {
 
   await state.patchLock(dir, pkg, { status: state.LOCK_STATUS.LOCKED });
   logEvent('info', 'lock_app 成功: ' + pkg + ' | ' + Math.floor(durationMs / 1000) + 's');
-  await post_notice({ message, title: '锁住了' });
+  await post_notice({ message, title: noticeTitle });
 
   return {
     ok: true,
@@ -446,6 +515,7 @@ async function list_locks() {
     return {
       pkg: lock.pkg,
       label: lock.label || '',
+      title: lock.title || DEFAULT_NOTICE_TITLE,
       message: lock.message || '',
       state: phase,
       indefinite,
@@ -571,6 +641,73 @@ async function guard() {
 }
 
 /**
+ * 把 App 加入或移出可锁名单。只改 lockable，不碰任何锁记录。
+ * allow 接受 true/false、"true"/"false"、1/0。
+ * @param {object} params - { app, allow }
+ * @returns {Promise<object>} { ok, pkg, allow, lockable }
+ */
+async function set_lockable(params) {
+  const input = params || {};
+  const appText = text(input.app);
+  const allow = truthy(input.allow);
+
+  if (!appText) {
+    return { ok: false, code: 'EMPTY_APP', message: '没给 app' };
+  }
+
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录' };
+  }
+
+  if (appText.indexOf('.') > 0 && rules.isHardDenied(appText)) {
+    return { ok: false, code: 'HARD_DENIED', pkg: appText, message: '硬拒名单里的 App 不能进可锁名单' };
+  }
+
+  const apps = await shell.listInstalledApps();
+  const pkg = rules.resolvePackage(apps, appText);
+  if (!pkg) {
+    return {
+      ok: false,
+      code: 'AMBIGUOUS',
+      message: '没能在已装应用里唯一确定这个 App，请给出包名',
+      candidates: apps
+        .filter((item) => item.pkg.toLowerCase().indexOf(appText.toLowerCase()) >= 0)
+        .slice(0, MAX_CANDIDATES)
+        .map((item) => ({ pkg: item.pkg, label: item.label || '' }))
+    };
+  }
+
+  if (rules.isHardDenied(pkg)) {
+    return { ok: false, code: 'HARD_DENIED', pkg, message: '硬拒名单里的 App 不能进可锁名单' };
+  }
+
+  const current = await state.readState(dir);
+  const kept = current.lockable.filter((item) => item !== pkg);
+  if (allow) {
+    kept.push(pkg);
+  }
+  current.lockable = kept;
+  await state.writeState(dir, current);
+  logEvent('info', 'set_lockable: ' + pkg + ' -> ' + (allow ? 'allow' : 'deny'));
+
+  return { ok: true, pkg, allow, lockable: kept };
+}
+
+/**
+ * 宽松布尔解析：true/"true"/1/"allow"/"on" 视为真。
+ * @param {*} value - 任意输入
+ * @returns {boolean} 布尔值
+ */
+function truthy(value) {
+  if (value === true) {
+    return true;
+  }
+  const text = String(value === undefined || value === null ? '' : value).trim().toLowerCase();
+  return text === 'true' || text === '1' || text === 'allow' || text === 'on' || text === 'yes';
+}
+
+/**
  * 把模糊的 App 说法解析成包名，并报可锁性。只读，不改任何状态。
  * 包名形态直接判定；其余走已装列表模糊匹配，多命中只回候选（最多 10 条，控制 token）。
  * @param {object} params - { keyword }
@@ -654,6 +791,65 @@ async function resolve_package(params) {
 }
 
 /**
+ * 列出已装第三方应用，带可锁性与硬拒标记。
+ * @param {object} params - { query, limit }
+ * @returns {Promise<object>} { ok, total, apps: [{pkg, label, lockable, hard_denied}] }
+ */
+async function list_apps(params) {
+  const input = params || {};
+  const query = text(input.query).toLowerCase();
+  const rawLimit = Number(input.limit);
+  const limit = rawLimit > 0 ? Math.min(Math.floor(rawLimit), 300) : 30;
+
+  const dir = configDir();
+  if (!dir) {
+    return { ok: false, code: 'NO_CONFIG_DIR', message: '取不到插件配置目录', apps: [] };
+  }
+
+  const current = await state.readState(dir);
+  const apps = await shell.listInstalledApps();
+  const rows = [];
+  for (let i = 0; i < apps.length; i += 1) {
+    const app = apps[i];
+    const label = app.label || '';
+    if (query && app.pkg.toLowerCase().indexOf(query) < 0 && label.toLowerCase().indexOf(query) < 0) {
+      continue;
+    }
+    rows.push({
+      pkg: app.pkg,
+      label,
+      lockable: rules.isLockable(current, app.pkg),
+      hard_denied: rules.isHardDenied(app.pkg)
+    });
+  }
+  rows.sort((a, b) => {
+    if (a.lockable !== b.lockable) {
+      return a.lockable ? -1 : 1;
+    }
+    return String(a.label || a.pkg).localeCompare(String(b.label || b.pkg));
+  });
+
+  return { ok: true, total: rows.length, apps: rows.slice(0, limit) };
+}
+
+/**
+ * 读日志尾部若干行。
+ * @param {object} params - { lines }
+ * @returns {Promise<object>} { ok, lines }
+ */
+async function read_logs(params) {
+  const input = params || {};
+  const raw = Number(input.lines);
+  const lines = raw > 0 ? Math.min(Math.floor(raw), 200) : 50;
+  const path = typeof logger.logPath === 'function' ? logger.logPath() : '';
+  if (!path) {
+    return { ok: false, code: 'NO_LOG_PATH', lines: [] };
+  }
+  const tail = await logger.readTail(path, lines);
+  return { ok: true, lines: tail };
+}
+
+/**
  * 发通知。
  * 走 Tools.System.sendNotification；失败只返回 ok:false，不抛。
  * @param {object} params - { message, title }
@@ -665,7 +861,7 @@ async function post_notice(params) {
   if (!message) {
     return { ok: false, code: 'EMPTY_MESSAGE' };
   }
-  const title = text(input.title) || '戒断锁';
+  const title = text(input.title) || '锁应用';
   try {
     await Tools.System.sendNotification(message, title);
     logEvent('info', 'post_notice 已发送');
@@ -713,5 +909,8 @@ exports.unlock_app = unlock_app;
 exports.list_locks = list_locks;
 exports.guard = guard;
 exports.resolve_package = resolve_package;
+exports.set_lockable = set_lockable;
 exports.post_notice = post_notice;
+exports.read_logs = read_logs;
+exports.list_apps = list_apps;
 exports.onApplicationForeground = onApplicationForeground;

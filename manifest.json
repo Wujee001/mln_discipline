@@ -5,8 +5,8 @@
   "api_version": "1.0.1",
   "author": ["@Wujee001"],
   "display_name": {
-    "zh": "MLN 戒断锁",
-    "en": "MLN Discipline Lock"
+    "zh": "MLN 锁应用",
+    "en": "MLN App Lock"
   },
   "description": {
     "zh": "让 AI 自己决定锁哪个 App、锁多久、写什么解锁文案。硬锁走 pm disable-user（Shizuku/ADB），解锁靠用户回来求或到期自动解。",

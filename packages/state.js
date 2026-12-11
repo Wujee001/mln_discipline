@@ -282,6 +282,7 @@ async function addLock(dir, record) {
   kept.push({
     pkg,
     label: record.label ? String(record.label) : '',
+    title: record.title ? String(record.title) : '',
     message: record.message ? String(record.message) : '',
     created_at: Number(record.created_at) || Date.now(),
     until: record.until === undefined || record.until === null ? null : Number(record.until),
