@@ -844,6 +844,14 @@ async function list_apps(params) {
 
   const current = await state.readState(dir);
   const apps = await shell.listInstalledApps();
+  if (!apps.length) {
+    // 空名单多半是 pm 没跑通，探一次把真实原因写进日志，免得面板只剩一句「没有匹配的应用」
+    const probe = await shell.run('pm list packages -3');
+    logEvent('warn', 'list_apps 拿到 0 个应用，pm 探测: ok=' + probe.ok
+      + ' exit=' + probe.exitCode
+      + ' 输出字节=' + String(probe.output || '').length
+      + (probe.error ? ' 错误=' + probe.error : ''));
+  }
   const rows = [];
   for (let i = 0; i < apps.length; i += 1) {
     const app = apps[i];

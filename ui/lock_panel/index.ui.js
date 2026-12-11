@@ -81,13 +81,43 @@ function Screen(ctx) {
   const SUBPACKAGE = 'discipline';
 
   /**
+   * 拆掉宿主可能加的一层包装：JSON 文本、{ success, data } 信封都还原成普通对象。
+   * 工具若本来就返回对象，这里原样放行。
+   * @param {*} raw - ctx.callTool 的返回值
+   * @returns {*} 还原后的值
+   */
+  function unwrap(raw) {
+    let value = raw;
+    for (let i = 0; i < 3; i += 1) {
+      if (typeof value === 'string') {
+        const body = value.trim();
+        if (!body || (body.charAt(0) !== '{' && body.charAt(0) !== '[')) {
+          return value;
+        }
+        try {
+          value = JSON.parse(body);
+        } catch (error) {
+          return value;
+        }
+        continue;
+      }
+      if (value && typeof value === 'object' && !('ok' in value) && typeof value.data !== 'undefined') {
+        value = value.data;
+        continue;
+      }
+      break;
+    }
+    return value;
+  }
+
+  /**
    * 调本插件工具，自动补子包前缀。
    * @param {string} name - 工具名，不带前缀
    * @param {object} [params] - 工具入参
-   * @returns {Promise<object>} 工具原始返回值
+   * @returns {Promise<*>} 拆包后的工具返回值
    */
-  function call(name, params) {
-    return ctx.callTool(SUBPACKAGE + ':' + name, params || {});
+  async function call(name, params) {
+    return unwrap(await ctx.callTool(SUBPACKAGE + ':' + name, params || {}));
   }
 
   const [locks, setLocks] = ctx.useState('locks', []);
